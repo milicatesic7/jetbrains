@@ -1,0 +1,134 @@
+.game-shell { background: radial-gradient(ellipse at top, #342347, #171321 68%); }
+.building-heading h1 { font-size: clamp(23px, 3.1vw, 50px); line-height: 1; }
+.building-heading small { color: #dbbaff; font-weight: 750; letter-spacing: .08em; }
+.building-heading > strong { color: #e7d3ff; }
+.game-heading.urgent > strong { color: #ffd277; text-shadow: 0 0 20px #e68a5960; }
+.countdown-tip { text-align: center; font-size: 1.4rem; }
+.display-question { max-width: 42vw; }
+.question-clock { font-size: clamp(22px, 2.7vw, 42px); color: #ffdc8b; font-variant-numeric: tabular-nums; }
+.office-grid {
+  border: 2px solid #765989;
+  border-top: 6px solid #ad83bf;
+  border-radius: 18px 18px 8px 8px;
+  padding: 6px;
+  background: #433150;
+  box-shadow: 0 6px 0 #24192f;
+}
+.office {
+  background: #322439;
+  border-width: 2px;
+  border-radius: 9px;
+  padding: 4px;
+  overflow: hidden;
+}
+.office-header { padding-inline: 2px; }
+.office-header .avatar { outline: 1px solid var(--office-color); }
+.office-board {
+  container-type: size;
+  isolation: isolate;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--office-color) 52%, #fff1ff) 0 68%,
+    color-mix(in srgb, var(--office-color) 52%, #ab7e9d) 69% 100%);
+}
+.mobile .office-board { height: clamp(265px, 53dvh, 500px); }
+.furniture { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.office-board .office-bug, .office-pickup {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: min(calc(var(--bug-size, 56px) * var(--bug-scale, 1)), 24cqw, 24cqh);
+  height: min(calc(var(--bug-size, 56px) * var(--bug-scale, 1)), 24cqw, 24cqh);
+  z-index: 4;
+}
+.display .office-bug { --bug-scale: .64; }
+.office-board .office-bug::before {
+  position: absolute;
+  width: 71%; height: 65%;
+  background: currentColor;
+  border: 2px solid #302039;
+  border-radius: 47% 47% 42% 42%;
+  box-shadow: 0 2px 0 #30203970;
+}
+.office-bug .bug-face {
+  position: relative; display: flex; justify-content: center; gap: 16%;
+  width: 52%; height: 28%; align-items: center;
+  pointer-events: none;
+}
+.bug-face i { background: #302039; width: 15%; height: 48%; border-radius: 50%; }
+.office-bug.fast { color: #58aaff; }
+.office-bug.golden { color: #ffcf4c; }
+.office-bug.glitch { color: #c086ff; }
+.office-bug.sabotage { z-index: 5; color: #fa659c; }
+.office-bug.bonus-target::before, .office-bug.inspected::before {
+  outline: 2px solid #fff8bb;
+  box-shadow: 0 0 0 4px #8063dd, 0 0 12px #fff5ae;
+}
+.code-line {
+  position: absolute; display: flex; align-items: center; gap: .45em;
+  border: 1px solid #937fc7; border-radius: 6px; padding: 0 .5em;
+  overflow: hidden; white-space: nowrap; z-index: 1; pointer-events: none;
+  background: #29203dde; color: #fff1ff; font-size: clamp(9px, 3.6cqw, 16px);
+}
+.code-line em { font-style: normal; }
+.code-line .string { color: #bcf6a4; }
+.code-line .token { color: #e0abff; }
+.code-gutter { color: #c3afff; }
+.effect-inspection .code-line, .code-line.code-hit { border-color: #fff4a7; box-shadow: 0 0 10px #ffe49d; }
+.effect-breakpoint { box-shadow: inset 0 0 0 4px #74ccf1; }
+.effect-quick_fix { box-shadow: inset 0 0 0 4px #ffdf77; }
+.effect-air_agent { box-shadow: inset 0 0 0 4px #b57dff; }
+.office-pickup {
+  display: grid; place-items: center; padding: 0; cursor: pointer;
+  z-index: 6; border: 2px solid #523065; border-radius: 21%;
+  color: #49263f; background: #ffea9a; font-weight: 900;
+  font-size: clamp(12px, 6cqw, 29px); box-shadow: 0 0 0 3px #fff6bf9c;
+}
+.office-pickup.breakpoint { background: #ff96a4; }
+.office-pickup.inspection { background: #a5e7ff; }
+.office-pickup.air_agent { background: #ddbaff; }
+.mascot-position {
+  position: absolute; left: 50%; top: 84%; width: min(18cqh, 19cqw, 75px);
+  transform: translate(-50%, -50%); z-index: 2; pointer-events: none;
+}
+.effect-air_agent .mascot-position { transition: left .25s linear, top .25s linear; }
+.office-mascot { display: block; width: 100%; }
+.celebrating .office-mascot { animation: mascot-bounce .55s ease both; }
+.under-invasion { border-color: #ff629d; box-shadow: inset 0 0 0 2px #ff629d; }
+.under-invasion .mascot-position { rotate: -12deg; }
+.score-pop {
+  position: absolute; z-index: 9; pointer-events: none; display: grid; justify-items: center;
+  white-space: nowrap; color: #fff; padding: .15em .4em; border-radius: 8px;
+  background: #372345ec; font-size: clamp(10px, 4.2cqw, 22px); font-weight: 950;
+  animation: score-rise .9s ease-out both;
+}
+.score-pop small { font-size: .58em; }
+.score-pop.bonus { color: #fff5a3; background: #653899; }
+.score-pop.golden { color: #ffe481; scale: 1.15; }
+.game-ability summary { cursor: pointer; font-weight: 800; }
+.game-ability[open] .game-controls { margin-top: 8px; }
+.game-ability button { border: 2px solid var(--office-color, transparent); }
+.podium-stage {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(5px, 2vw, 25px);
+  align-items: end; margin: 15px auto; max-width: 980px;
+}
+.podium-place {
+  min-width: 0; display: grid; justify-items: center; gap: 6px; padding: 12px 6px;
+  background: color-mix(in srgb, var(--office-color) 33%, #2d203c);
+  border: 2px solid var(--office-color); border-radius: 15px;
+  color: #fff1ff; text-align: center; overflow-wrap: anywhere;
+}
+.podium-place strong { font-size: clamp(13px, 2vw, 33px); }
+.podium-place b { font-size: clamp(15px, 3vw, 44px); }
+.podium-place.place-1 { padding-block: clamp(12px, 3vh, 38px); border-width: 4px; }
+.victory { width: clamp(42px, 9vw, 125px); margin: 0 auto; animation: mascot-bounce .8s ease 2; }
+.game-shell .winner, .solo-victory { text-align: center; }
+@keyframes mascot-bounce { 45% { transform: translateY(-25%) rotate(-12deg); } }
+@keyframes score-rise {
+  from { transform: translate(-50%, -55%) scale(.75); }
+  25% { transform: translate(-50%, -100%) scale(1.08); }
+  to { transform: translate(-50%, -175%); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .score-pop { animation: none; transform: translate(-50%, -100%); }
+  .celebrating .office-mascot, .victory { animation: none; }
+  .effect-air_agent .mascot-position { transition: none; }
+}
+

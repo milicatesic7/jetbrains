@@ -1,22 +1,214 @@
-import {useEffect,useState} from 'react'; import {QRCodeSVG} from 'qrcode.react'; import {io,Socket} from 'socket.io-client';
-type Player={id:string;nickname:string;avatar:string;connected:boolean}; type Session={id:string;status:string;max_players:number;started_at:string|null;ends_at:string|null;duration:number;players:Player[]};
-const API=import.meta.env.VITE_API_URL||(location.protocol+'//'+location.hostname+':8000'); const colors=['blue','coral','green','violet','amber'];
-function safeStorageGet(storage: Storage,key: string){try{return storage.getItem(key)||''}catch(error){console.warn(`[storage] Could not read ${key}`,error);return ''}}
-function safeStorageSet(storage: Storage,key: string,value: string){try{storage.setItem(key,value)}catch(error){console.warn(`[storage] Could not save ${key}`,error)}}
-function safeStorageRemove(storage: Storage,key: string){try{storage.removeItem(key)}catch(error){console.warn(`[storage] Could not remove ${key}`,error)}}
-function createPlayerId(){try{if(typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function')return crypto.randomUUID()}catch(error){console.warn('[join] crypto.randomUUID unavailable; using compatibility ID',error)}return `player-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`}
-export default function App(){
- const [session,setSession]=useState<Session|null>(null),[url,setUrl]=useState(''),[socket,setSocket]=useState<Socket|null>(null),[nick,setNick]=useState(''),[avatar,setAvatar]=useState('blue'),[pid,setPid]=useState(()=>safeStorageGet(localStorage,'quest-player')),[token,setToken]=useState(()=>safeStorageGet(sessionStorage,'quest-admin')),[err,setErr]=useState(''),[left,setLeft]=useState(0),[joining,setJoining]=useState(false),[joinSuccess,setJoinSuccess]=useState('');
- const path=location.pathname;
- useEffect(()=>{console.info('[app] startup diagnostics',{page:location.href,isSecureContext:window.isSecureContext,cryptoRandomUUID:typeof crypto!=='undefined'&&typeof crypto.randomUUID==='function',api:API});fetch(`${API}/api/config`).then(r=>r.json()).then(c=>setUrl(`${c.app_url.replace(/\/+$/, '')}/join`)).catch(error=>console.warn('[config] Could not load app config',error));fetch(`${API}/api/session`).then(r=>r.json()).then(setSession).catch(error=>{console.error('[session] Could not load session',error);setErr('Cannot connect to game server')});const s=io(API,{reconnection:true});setSocket(s);s.on('connect',()=>console.info('[socket] Connected',s.id));s.on('connect_error',error=>console.error('[socket] Connection failed',error));s.on('session:state',setSession);s.on('lobby:updated',setSession);s.on('game:started',setSession);s.on('game:finished',setSession);s.on('session:reset',d=>{setSession(d);setPid('');safeStorageRemove(localStorage,'quest-player')});s.on('join:error',d=>{console.error('[socket] Join rejected',d);setErr(d.message||'Unable to join')});s.emit('player:reconnect',{player_id:safeStorageGet(localStorage,'quest-player')});return()=>{s.disconnect()}},[]);
- useEffect(()=>{if(!session?.ends_at){setLeft(0);return}const tick=()=>setLeft(Math.max(0,Math.ceil((Date.parse(session.ends_at!)-Date.now())/1000)));tick();const t=setInterval(tick,250);return()=>clearInterval(t)},[session?.ends_at]);
- async function join(e:React.FormEvent){e.preventDefault();if(joining)return;const cleanNick=nick.trim();if(!cleanNick){setErr('Enter a nickname to join.');return}setJoining(true);setErr('');setJoinSuccess('');const stableId=pid||createPlayerId();setPid(stableId);safeStorageSet(localStorage,'quest-player',stableId);console.info('[join] Submitting player registration',{nickname:cleanNick,avatar,playerId:stableId,isSecureContext:window.isSecureContext,api:API});try{const r=await fetch(`${API}/api/players`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nickname:cleanNick,avatar,player_id:stableId})});let d:any;try{d=await r.json()}catch(parseError){throw Error(`Server returned an unreadable response (HTTP ${r.status})`)}if(!r.ok)throw Error(d.detail||`Server rejected the join (HTTP ${r.status})`);setPid(d.player_id);safeStorageSet(localStorage,'quest-player',d.player_id);setSession(d.session);setJoinSuccess(`Welcome, ${cleanNick}! You’re in.`);console.info('[join] Player registered successfully',{playerId:d.player_id,sessionId:d.session?.id})}catch(error:any){console.error('[join] Player registration failed',error);setErr(error?.message||'Unable to join. Check your connection and try again.')}finally{setJoining(false)}}
- async function action(kind:string){if(!token){setErr('Enter the admin token');return}try{const r=await fetch(`${API}/api/admin/${kind}`,{method:'POST',headers:{'X-Admin-Token':token}});const d=await r.json();if(!r.ok)throw Error(d.detail);setSession(d);safeStorageSet(sessionStorage,'quest-admin',token);setErr('')}catch(e:any){setErr(e.message)}}
- const me=session?.players.find(p=>p.id===pid);
- if(path==='/join') return <main className="mobile"><Brand/><section className="card">{session?.status==='IN_PROGRESS'?<><p className="eyebrow">SESSION {session.id.slice(0,8)}</p><h1>THE GAME HAS STARTED!</h1><div className="timer">{left}</div><p>Time remaining</p></>:session?.status==='FINISHED'?<><h1>Session finished</h1><p>Ask the organizer to reset for the next group.</p></>:me?<><div className="avatar big" data-color={me.avatar}>{me.nickname.slice(0,1).toUpperCase()}</div><p className="eyebrow">YOU'RE IN</p><h1>Welcome, {me.nickname}!</h1><p>You're in! Waiting for the organizer to start the game...</p><p className="muted">{session?.players.length} / {session?.max_players} players in lobby</p></>:<><h1>Join the game</h1><p className="muted">Choose a nickname and get ready.</p><form onSubmit={join}><label>Nickname<input autoFocus required maxLength={24} value={nick} onChange={e=>setNick(e.target.value)} placeholder="Your name"/></label><label>Choose a color</label><div className="colors">{colors.map(c=><button type="button" aria-label={c} className={'swatch '+(c===avatar?'chosen':'')} data-color={c} onClick={()=>setAvatar(c)} key={c}/>)}</div><button className="primary" type="submit" disabled={joining}>{joining?'JOINING...':'JOIN GAME'}</button></form></>}{joining&&<p role="status" aria-live="polite">Joining the game...</p>}{joinSuccess&&<p className="success" role="status" aria-live="polite">{joinSuccess}</p>}{err&&<p className="error" role="alert">{err}</p>}</section></main>;
- if(path==='/admin') return <main className="container"><Brand/><header className="heading"><div><p className="eyebrow">ORGANIZER</p><h1>Admin dashboard</h1></div><Status value={session?.status}/></header><section className="panel"><label>Admin access token<input type="password" value={token} onChange={e=>setToken(e.target.value)} placeholder="Enter token"/></label><div className="stats"><strong>{session?.players.length||0}<small> / {session?.max_players||12} players</small></strong><span>Session ID <code>{session?.id?.slice(0,8)||'—'}</code></span><span>Countdown {session?.duration}s</span></div><div className="actions"><button disabled={session?.status!=='WAITING'} onClick={()=>action('start')}>START GAME</button><button className="secondary" disabled={session?.status!=='IN_PROGRESS'} onClick={()=>confirm('End this game?')&&action('end')}>END GAME</button><button className="danger" onClick={()=>confirm('Reset session and clear its players?')&&action('reset')}>RESET SESSION</button></div></section><PlayerList session={session}/>{err&&<p className="error">{err}</p>}</main>;
- return <main className="container display"><Brand/><header className="heading"><div><p className="eyebrow">PUBLIC DISPLAY</p><h1>JetBrains Quest</h1></div><Status value={session?.status}/></header><section className="hero"><div><h2>Scan the QR code<br/>to join the game!</h2><p>Connect to the event Wi-Fi, then scan with your phone camera.</p><div className="count"><b>{session?.players.length||0}</b><span>of {session?.max_players||12} players</span></div></div><div className="qr">{url?<QRCodeSVG value={url} size={220} level="H"/>:<span>Loading QR…</span>}<small>{url}</small></div></section><PlayerList session={session}/><p className="hint">Waiting for the organizer to start</p></main>
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import { io } from 'socket.io-client';
+import { AdminGame, Avatar, DisplayGame, MobileGame } from './game/GameViews';
+import { makeClock, type Send, type Session, type Snapshot } from './game/state';
+
+const API = import.meta.env.VITE_API_URL || (location.protocol + '//' + location.hostname + ':8000');
+const colors = ['blue', 'coral', 'green', 'violet', 'amber'];
+const view = location.pathname === '/join' ? 'player' : location.pathname === '/admin' ? 'admin' : 'display';
+
+function load(storage: Storage, key: string) {
+  try { return storage.getItem(key) || ''; } catch { return ''; }
 }
-function Brand(){return <div className="brand"><span className="mark">JB</span> JETBRAINS QUEST</div>}
-function Status({value}:{value?:string}){return <span className={'status '+(value||'WAITING')}>{value||'CONNECTING'}</span>}
-function PlayerList({session}:{session:Session|null}){return <section className="panel"><div className="panel-title"><h2>Players</h2><span>{session?.players.length||0} joined</span></div><div className="players">{session?.players.map(p=><div className="player" key={p.id}><span className="avatar" data-color={p.avatar}>{p.nickname.slice(0,1).toUpperCase()}</span><b>{p.nickname}</b><i className={p.connected?'online':'offline'}/></div>)}{!session?.players.length&&<p className="muted">No players yet. Scan the QR code to join.</p>}</div></section>}
+function save(storage: Storage, key: string, value: string) {
+  try { storage.setItem(key, value); } catch { /* The current tab can still play. */ }
+}
+function credential() {
+  // getRandomValues also works on LAN HTTP origins.
+  return Array.from(crypto.getRandomValues(new Uint8Array(24)), value => value.toString(16).padStart(2, '0')).join('');
+}
+
+export default function App() {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [url, setUrl] = useState('');
+  const [nick, setNick] = useState('');
+  const [avatar, setAvatar] = useState('blue');
+  const [token, setToken] = useState(() => load(sessionStorage, 'quest-admin'));
+  const [err, setErr] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [online, setOnline] = useState(false);
+  const [clock] = useState(makeClock);
+  const joiningRef = useRef(false);
+  const identity = useRef(load(localStorage, 'quest-player'));
+  const adminToken = useRef(token);
+  const socket = useRef<ReturnType<typeof io> | null>(null);
+
+  function subscribe() {
+    if (socket.current?.connected) {
+      socket.current.emit('game:request_state', {
+        view, player_id: view === 'player' ? identity.current : undefined,
+        token: view === 'admin' ? adminToken.current : undefined,
+      });
+    }
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(API + '/api/config').then(response => response.json())
+      .then(config => { if (!cancelled) setUrl(config.app_url.replace(/\/+$/, '') + '/join'); })
+      .catch(() => { if (!cancelled) setErr('Could not load the game QR code.'); });
+    const connection = io(API, { autoConnect: false, reconnection: true });
+    socket.current = connection;
+    const sync = () => {
+      if (!connection.connected) return;
+      const start = performance.now();
+      connection.timeout(2000).emit('game:clock', (error: Error | null, timestamp: number) => {
+        if (!error) clock.sync(timestamp, start, performance.now());
+      });
+    };
+    connection.on('connect', () => {
+      setOnline(true);
+      sync();
+      subscribe();
+    });
+    connection.on('disconnect', () => setOnline(false));
+    connection.on('game:state', (data: Snapshot) => {
+      clock.seed(data.server_now);
+      setSnapshot(data);
+    });
+    connection.on('session:reset', () => setErr(''));
+    connection.connect();
+    const timer = window.setInterval(sync, 5000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      connection.disconnect();
+      socket.current = null;
+    };
+  }, [clock]);
+
+  async function join(event: FormEvent) {
+    event.preventDefault();
+    if (joiningRef.current || !nick.trim()) return;
+    joiningRef.current = true;
+    setJoining(true);
+    setErr('');
+    try {
+      identity.current ||= credential();
+      save(localStorage, 'quest-player', identity.current);
+      const response = await fetch(API + '/api/players', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: nick.trim(), avatar, player_id: identity.current }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Unable to join.');
+      identity.current = data.player_id;
+      save(localStorage, 'quest-player', identity.current);
+      subscribe();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Unable to join.');
+    } finally {
+      joiningRef.current = false;
+      setJoining(false);
+    }
+  }
+
+  async function organizer(action: string) {
+    setErr('');
+    try {
+      const response = await fetch(API + '/api/admin/' + action, {
+        method: 'POST', headers: { 'X-Admin-Token': token },
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.detail || 'Organizer action failed.');
+      adminToken.current = token;
+      save(sessionStorage, 'quest-admin', token);
+      subscribe();
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : 'Organizer action failed.');
+    }
+  }
+
+  const session = snapshot?.session;
+  const game = snapshot?.game && { ...snapshot.game, server_now: snapshot.server_now };
+  const playerId = snapshot?.player_id;
+  const me = session?.players.find(player => player.id === playerId);
+  const send: Send = (event, fields) => {
+    if (!socket.current?.connected || !game) return;
+    socket.current.timeout(2500).emit(event, { sessionId: game.session_id, ...fields },
+      (error: Error | null, result?: { ok: boolean; message?: string }) => {
+        if (event === 'bug:hit') return;
+        setErr(error ? 'Action could not be confirmed.' : result?.ok ? '' : result?.message || 'Action unavailable.');
+      });
+  };
+
+  if (view === 'player') return <main className={'mobile' + (game && me ? ' game-shell' : '')}>
+    <Brand />
+    <section className="card">
+      {!online && <p role="status">Connecting to the game server…</p>}
+      {game && me ? <MobileGame game={game} playerId={me.id} clock={clock} send={send} /> :
+        me ? <>
+          <Avatar player={me} /><h1>Welcome, {me.nickname}!</h1>
+          <p>Waiting for the organizer to start Air Office Rush.</p>
+          <p className="muted">{session?.players.length} / {session?.max_players} players in lobby</p>
+        </> : session?.status === 'WAITING' ? <>
+          <h1>Join Air Office Rush</h1>
+          <form onSubmit={join}>
+            <label>Nickname<input autoFocus required maxLength={24} value={nick} onChange={e => setNick(e.target.value)} placeholder="Your name" /></label>
+            <p>Choose a color</p>
+            <div className="colors">{colors.map(color => <button type="button" key={color} aria-label={color}
+              aria-pressed={color === avatar} className={'swatch ' + (color === avatar ? 'chosen' : '')}
+              data-color={color} onClick={() => setAvatar(color)} />)}</div>
+            <button className="primary" type="submit" disabled={joining || !online}>{joining ? 'JOINING…' : 'JOIN GAME'}</button>
+          </form>
+        </> : session && <><h1>Lobby closed</h1><p>Ask the organizer when the next round starts.</p></>}
+      {err && <p className="error" role="alert">{err}</p>}
+    </section>
+  </main>;
+
+  if (view === 'admin') return <main className="container">
+    <Brand />
+    <header className="heading"><h1>Admin dashboard</h1><Status value={game?.phase || session?.status} /></header>
+    <section className="panel">
+      <label>Admin access token<input type="password" value={token} onChange={event => {
+        setToken(event.target.value);
+        adminToken.current = event.target.value;
+      }} onBlur={subscribe} placeholder="Enter token" /></label>
+      <div className="stats"><strong>{session?.players.length || 0}<small> / {session?.max_players || 12} players</small></strong>
+        {session && <span>Session ID <code>{session.id.slice(0, 8)}</code></span>}</div>
+      <div className="actions">
+        <button disabled={!online || session?.status !== 'WAITING' || !session.players.length} onClick={() => organizer('start')}>START GAME</button>
+        <button className="secondary" disabled={!online || session?.status !== 'IN_PROGRESS'} onClick={() => confirm('End this game?') && organizer('end')}>END GAME</button>
+        <button className="danger" disabled={!online} onClick={() => confirm('Reset the lobby for a new round?') && organizer('reset')}>RESET SESSION</button>
+      </div>
+      {err && <p className="error" role="alert">{err}</p>}
+    </section>
+    {game ? <AdminGame game={game} clock={clock} /> : <PlayerList session={session} />}
+  </main>;
+
+  const inRound = game && (game.phase === 'PLAYING' || game.phase === 'QUESTION');
+  return <main className={'container display' + (game ? ' game-shell' : '') + (inRound ? ' in-round' : '')}>
+    <Brand />
+    {game ? <DisplayGame game={game} clock={clock} /> : <>
+      <header className="heading"><h1>Air Office Rush</h1><Status value={session?.status} /></header>
+      <section className="hero">
+        <div><h2>Scan the QR code<br />to join the game!</h2>
+          <p>Connect to the event Wi-Fi, then scan with your phone camera.</p>
+          <div className="count"><b>{session?.players.length || 0}</b><span>of {session?.max_players || 12} players</span></div></div>
+        <div className="qr">{url ? <QRCodeSVG value={url} size={220} level="H" marginSize={4} /> : <span>Loading QR…</span>}<small>{url}</small></div>
+      </section>
+      <PlayerList session={session} />
+      <p className="hint">Waiting for the organizer to start</p>
+    </>}
+    {err && <p className="error" role="alert">{err}</p>}
+  </main>;
+}
+
+function Brand() {
+  return <div className="brand"><span className="mark">JB</span> JETBRAINS QUEST</div>;
+}
+function Status({ value }: { value?: string }) {
+  return <span className={'status ' + (value || 'WAITING')}>{value || 'CONNECTING'}</span>;
+}
+function PlayerList({ session }: { session?: Session }) {
+  return <section className="panel">
+    <div className="panel-title"><h2>Players</h2><span>{session?.players.length || 0} joined</span></div>
+    <div className="players">{session?.players.map(player => <div className="player" key={player.id}>
+      <Avatar player={player} /><b>{player.nickname}</b>
+      <i className={player.connected ? 'online' : 'offline'} aria-label={player.connected ? 'Connected' : 'Disconnected'} />
+    </div>)}
+      {!session?.players.length && <p className="muted">No players yet. Scan the QR code to join.</p>}
+    </div>
+  </section>;
+}
