@@ -1,7 +1,10 @@
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
-APP_URL = os.getenv("APP_URL", "http://192.168.1.100:5173")
+load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+
+APP_URL = os.getenv("APP_URL", "http://localhost:5173")
 ADMIN_TOKEN = os.getenv("ADMIN_TOKEN", "change-me")
 MAX_PLAYERS = int(os.getenv("MAX_PLAYERS", "12"))
 COUNTDOWN_SECONDS = int(os.getenv("COUNTDOWN_SECONDS", "60"))
