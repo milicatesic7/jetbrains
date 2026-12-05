@@ -132,7 +132,7 @@ api.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials
 
 class JoinBody(BaseModel):
     nickname: str = Field(min_length=1, max_length=24)
-    avatar: str = "blue"
+    avatar: str
     player_id: str | None = Field(default=None, max_length=128)
 
 

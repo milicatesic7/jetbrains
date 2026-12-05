@@ -1,10 +1,12 @@
-# The answer is an index into options. Only public fields are sent to players.
-QUESTIONS = (
-    {"id": "parallel", "fact": "In JetBrains Air, multiple coding agents can work side by side.",
-     "prompt": "Can more than one agent work at once?", "options": ["Yes", "No"], "answer": 0},
-    {"id": "review", "fact": "In Air, developers can review the work their agents complete.",
-     "prompt": "What can developers do with agent results?", "options": ["Only watch", "Review them"], "answer": 1},
-    {"id": "delegate", "fact": "With Air, developers can delegate coding tasks to agents.",
-     "prompt": "Who can take on a delegated task?", "options": ["An AI coding agent", "Only the developer"], "answer": 0},
+# The answer is an index into options and stays server-side until the window closes.
+QUESTION_BANK = (
+    {"id": "breakpoint", "prompt": "Which feature pauses a running program at a specific line?",
+     "options": ["Breakpoint", "Code Inspection", "Quick Fix"], "answer": 0},
+    {"id": "quick-fix", "prompt": "What does Quick Fix suggest?",
+     "options": ["New project files", "Solutions to code problems", "Test results"], "answer": 1},
+    {"id": "completion", "prompt": "What does Code Completion do?",
+     "options": ["Runs unfinished code", "Checks code performance", "Suggests code as you type"], "answer": 2},
+    {"id": "debugger", "prompt": "What is the main purpose of a debugger?",
+     "options": ["Investigating program behavior and errors", "Formatting code", "Compiling code"], "answer": 0},
 )
 

@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 import random
 import uuid
 
-from .questions import QUESTIONS
+from .questions import QUESTION_BANK
 from .arcade import (
     AGENT_STEP, BOOST_DURATION, BOOST_INTERVAL, BOOST_LIFETIME, BUG_CAP, BUG_RULES,
     BUG_WEIGHTS, CODE, CODE_INTERVAL, CODE_LIFETIME, DURATION, FINAL_RUSH,
@@ -14,8 +14,8 @@ COUNTDOWN = 5_000
 QUESTION_INTERVAL = QUESTION_TIMES[0]
 SABOTAGE_DURATION = 5_000
 SABOTAGE_COUNT = 8
-COLORS = ("#87aaff", "#ff967f", "#73deb2", "#c7a7ff", "#ffce78", "#75dce8",
-          "#f898d4", "#adc978", "#ffad72", "#9ea3ff", "#e5aadb", "#8bcfc2")
+AVATAR_COLORS = {"blue": "#00AEEF", "green": "#00C875", "orange": "#FF7900",
+                 "pink": "#F20B59", "purple": "#A56EFF", "yellow": "#E6F000"}
 
 
 @dataclass
@@ -44,7 +44,7 @@ class Round:
         self.starts = now + COUNTDOWN
         self.ends = self.starts + DURATION
         self.offices = {
-            p["id"]: Office(p, COLORS[i]) for i, p in enumerate(session["players"])
+            p["id"]: Office(p, AVATAR_COLORS.get(p["avatar"], AVATAR_COLORS["blue"])) for p in session["players"]
         }
         self.solo = len(self.offices) == 1
         self.next_spawn = 0
@@ -55,6 +55,9 @@ class Round:
         self.answers = {}
         self.total_answers = 0
         self.random = random.Random(self.id)
+        self.questions = list(QUESTION_BANK)
+        self.random.shuffle(self.questions)
+        self.questions = self.questions[:len(QUESTION_TIMES)]
         self.boost_random = random.Random(self.id + ":boosts")
         self.boost_types = list(BOOST_DURATION)
         self.boost_random.shuffle(self.boost_types)
@@ -72,7 +75,9 @@ class Round:
             return "FINISHED"
         if now < self.starts:
             return "COUNTDOWN"
-        return "QUESTION" if self.question(now) is not None else "PLAYING"
+        if self.question(now) is not None:
+            return "QUESTION"
+        return "FINAL_RUSH" if now - self.starts >= FINAL_RUSH else "PLAYING"
 
     def motion_time(self, now):
         elapsed = min(DURATION, max(0, now - self.starts))
@@ -105,12 +110,13 @@ class Round:
             if now < self.starts + QUESTION_TIMES[i] + QUESTION_WINDOW:
                 break
             for pid, choice in self.answers.pop(i, {}).items():
-                if choice == QUESTIONS[i]["answer"]:
+                if choice == self.questions[i]["answer"]:
                     self.offices[pid].correct_answers += 1
+                    self.offices[pid].score += 5
                     self.offices[pid].tokens += 1
             self.question_index = i + 1
             changed = True
-        if phase != "PLAYING":
+        if phase not in ("PLAYING", "FINAL_RUSH"):
             return changed
         motion = self.motion_time(now)
         for office in self.offices.values():
@@ -137,14 +143,6 @@ class Round:
         lines = [line for line in self.lines if line["expires_at"] > motion]
         changed = changed or len(lines) != len(self.lines)
         self.lines = lines
-        if motion >= self.next_code:
-            self.lines.append({
-                "id": uuid.uuid4().hex, "x": .14, "y": self.random.uniform(.16, .72),
-                "width": .72, "height": .15, "text": self.random.choice(CODE),
-                "spawned_at": motion, "expires_at": motion + CODE_LIFETIME,
-            })
-            self.next_code = motion + CODE_INTERVAL[level]
-            changed = True
         if motion >= self.next_boost:
             kind = self.boost_types.pop(0)
             pickup = {
@@ -173,11 +171,11 @@ class Round:
         if not bug["points"]:
             return
         x, y = position(bug, motion)
-        line = None if automatic else line_at(self.lines, x, y, motion)
-        points = bug["points"] * (3 if line else 1)
+        line = None
+        points = bug["points"]
         office.score += points
         office.bugs_fixed += 1
-        office.code_hits += int(line is not None)
+        office.code_hits += 0
         office.feedback = [*office.feedback[-7:], {
             "id": bug["id"], "x": x, "y": y, "points": points, "at": motion,
             "line_id": line["id"] if line else None, "type": bug["type"], "automatic": automatic,
@@ -208,7 +206,7 @@ class Round:
             index = self.question(now)
             if phase != "QUESTION" or index is None:
                 return "The question is closed."
-            question = QUESTIONS[index]
+            question = self.questions[index]
             choice = data.get("choice")
             if data.get("questionId") != question["id"] or type(choice) is not int or not 0 <= choice < len(question["options"]):
                 return "Choose an answer for the current question."
@@ -218,7 +216,7 @@ class Round:
             answers[pid] = choice
             self.total_answers += 1
             return None
-        if phase != "PLAYING":
+        if phase not in ("PLAYING", "FINAL_RUSH"):
             return "Gameplay is paused."
         motion = self.motion_time(now)
         if event == "bug:hit":
@@ -239,7 +237,7 @@ class Round:
             return None
         if not office.tokens:
             return "Answer an Air question correctly to earn an ability."
-        if event == "agent:activate" and self.solo:
+        if event == "agent:activate":
             if office.effect and office.effect["ends_at"] > motion:
                 return "Your current boost is still active."
             office.tokens -= 1
@@ -280,20 +278,21 @@ class Round:
         question = None
         motion = self.motion_time(now)
         if index is not None:
-            item = QUESTIONS[index]
+            item = self.questions[index]
             question = {"number": index + 1,
                         "ends_at": self.starts + QUESTION_TIMES[index] + QUESTION_WINDOW}
             if view in ("display", "admin"):
                 question["answered_count"] = len(self.answers.get(index, {}))
                 question["prompt"] = item["prompt"]
+                question["options"] = item["options"]
             if view == "player" and pid in self.offices:
-                question.update({key: item[key] for key in ("id", "fact", "prompt", "options")})
+                question.update({key: item[key] for key in ("id", "prompt", "options")})
                 question["answered"] = pid in self.answers.get(index, {})
         return {
             "session_id": self.id, "phase": self.phase(now), "starts_at": self.starts,
             "ends_at": self.ends, "motion_at": motion,
             "question_starts": [self.starts + starts for starts in QUESTION_TIMES],
-            "final_rush_at": self.starts + FINAL_RUSH, "lines": list(self.lines),
+            "final_rush_at": self.starts + FINAL_RUSH, "lines": [],
             "solo": self.solo, "question": question,
             "question_number": sum(now >= self.starts + start for start in QUESTION_TIMES),
             "answered_count": self.total_answers if view == "admin" else None,

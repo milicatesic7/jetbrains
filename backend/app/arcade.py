@@ -1,10 +1,10 @@
 """Tuning and geometry shared by round mechanics and their client rendering."""
 from math import sin
 
-DURATION = 90_000
-QUESTION_TIMES = (30_000, 60_000)
+DURATION = 60_000
+QUESTION_TIMES = (15_000, 30_000, 45_000)
 QUESTION_WINDOW = 10_000
-FINAL_RUSH = 70_000
+FINAL_RUSH = 55_000
 SPAWN_INTERVAL = (800, 590, 365)
 BUG_CAP = (5, 8, 12)
 SPEED_SCALE = (1, 1.20, 1.42)

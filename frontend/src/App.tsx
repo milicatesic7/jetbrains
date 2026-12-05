@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { io } from 'socket.io-client';
 import { AdminGame, Avatar, DisplayGame, MobileGame } from './game/GameViews';
 import { makeClock, type Send, type Session, type Snapshot } from './game/state';
+import { AVATARS, AVATAR_IDS } from './game/identity';
 
 const API = import.meta.env.VITE_API_URL || (location.protocol + '//' + location.hostname + ':8000');
-const colors = ['blue', 'coral', 'green', 'violet', 'amber'];
 const view = location.pathname === '/join' ? 'player' : location.pathname === '/admin' ? 'admin' : 'display';
 
 function load(storage: Storage, key: string) {
@@ -28,11 +28,20 @@ export default function App() {
   const [err, setErr] = useState('');
   const [joining, setJoining] = useState(false);
   const [online, setOnline] = useState(false);
+  const [serverUnavailable, setServerUnavailable] = useState(false);
   const [clock] = useState(makeClock);
   const joiningRef = useRef(false);
   const identity = useRef(load(localStorage, 'quest-player'));
   const adminToken = useRef(token);
   const socket = useRef<ReturnType<typeof io> | null>(null);
+  const session = snapshot?.session;
+  const game = snapshot?.game && { ...snapshot.game, server_now: snapshot.server_now };
+  const playerId = snapshot?.player_id;
+  const me = session?.players.find(player => player.id === playerId);
+  const reservedAvatars = new Set((session?.players || [])
+    .filter(player => player.id !== (playerId || identity.current)).map(player => player.avatar));
+  const selectedAvatar = reservedAvatars.has(avatar)
+    ? AVATAR_IDS.find(color => !reservedAvatars.has(color)) || avatar : avatar;
 
   function subscribe() {
     if (socket.current?.connected) {
@@ -59,10 +68,15 @@ export default function App() {
     };
     connection.on('connect', () => {
       setOnline(true);
+      setServerUnavailable(false);
       sync();
       subscribe();
     });
-    connection.on('disconnect', () => setOnline(false));
+    connection.on('disconnect', () => {
+      setOnline(false);
+      setServerUnavailable(true);
+    });
+    connection.on('connect_error', () => setServerUnavailable(true));
     connection.on('game:state', (data: Snapshot) => {
       clock.seed(data.server_now);
       setSnapshot(data);
@@ -78,6 +92,19 @@ export default function App() {
     };
   }, [clock]);
 
+  async function retryConnection() {
+    setErr('');
+    setServerUnavailable(false);
+    try {
+      const response = await fetch(API + '/api/config');
+      const config = await response.json();
+      if (typeof config.app_url === 'string') setUrl(config.app_url.replace(/\/+$/, '') + '/join');
+    } catch {
+      setErr('Could not load the game connection information.');
+    }
+    socket.current?.connect();
+  }
+
   async function join(event: FormEvent) {
     event.preventDefault();
     if (joiningRef.current || !nick.trim()) return;
@@ -89,7 +116,7 @@ export default function App() {
       save(localStorage, 'quest-player', identity.current);
       const response = await fetch(API + '/api/players', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nickname: nick.trim(), avatar, player_id: identity.current }),
+        body: JSON.stringify({ nickname: nick.trim(), avatar: selectedAvatar, player_id: identity.current }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || 'Unable to join.');
@@ -120,10 +147,6 @@ export default function App() {
     }
   }
 
-  const session = snapshot?.session;
-  const game = snapshot?.game && { ...snapshot.game, server_now: snapshot.server_now };
-  const playerId = snapshot?.player_id;
-  const me = session?.players.find(player => player.id === playerId);
   const send: Send = (event, fields) => {
     if (!socket.current?.connected || !game) return;
     socket.current.timeout(2500).emit(event, { sessionId: game.session_id, ...fields },
@@ -133,28 +156,46 @@ export default function App() {
       });
   };
 
-  if (view === 'player') return <main className={'mobile' + (game && me ? ' game-shell' : '')}>
+  if (view === 'player') return <main className={'mobile' + (game && me ? ' game-shell' : ' join-page')}>
     <Brand />
-    <section className="card">
-      {!online && <p role="status">Connecting to the game server…</p>}
+    <section className="card join-card">
+      {!game && <ConnectionNotice online={online} unavailable={serverUnavailable} onRetry={retryConnection} />}
       {game && me ? <MobileGame game={game} playerId={me.id} clock={clock} send={send} /> :
         me ? <>
-          <Avatar player={me} /><h1>Welcome, {me.nickname}!</h1>
+          <Avatar player={me} /><p className="entry-kicker">YOUR OFFICE IS READY</p><h1>Welcome, {me.nickname}!</h1>
           <p>Waiting for the organizer to start Air Office Rush.</p>
           <p className="muted">{session?.players.length} / {session?.max_players} players in lobby</p>
         </> : session?.status === 'WAITING' ? <>
-          <h1>Join Air Office Rush</h1>
+          <p className="entry-kicker">PLAYER ENTRY</p><h1>Enter the office</h1>
+          <p className="join-intro">Your mission: hunt bugs. Boost your score. Help Junie.</p>
           <form onSubmit={join}>
             <label>Nickname<input autoFocus required maxLength={24} value={nick} onChange={e => setNick(e.target.value)} placeholder="Your name" /></label>
-            <p>Choose a color</p>
-            <div className="colors">{colors.map(color => <button type="button" key={color} aria-label={color}
-              aria-pressed={color === avatar} className={'swatch ' + (color === avatar ? 'chosen' : '')}
-              data-color={color} onClick={() => setAvatar(color)} />)}</div>
-            <button className="primary" type="submit" disabled={joining || !online}>{joining ? 'JOINING…' : 'JOIN GAME'}</button>
+            <p className="picker-label">Choose your Codee <span>One of six player identities</span></p>
+            <div className="avatar-picker" role="group" aria-label="Choose your Codee">
+              {AVATAR_IDS.map(color => {
+                const taken = reservedAvatars.has(color);
+                const identity = AVATARS[color];
+                return <button type="button" key={color} aria-label={identity.name + (taken ? ', in use' : '')}
+                  aria-pressed={color === selectedAvatar} disabled={taken}
+                  className={'avatar-choice' + (color === selectedAvatar ? ' selected' : '') + (taken ? ' taken' : '')}
+                  style={{ '--choice-color': identity.color } as CSSProperties}
+                  onClick={() => setAvatar(color)}>
+                  <img src={identity.image} alt="" /><span>{identity.name}</span>{taken && <small>IN USE</small>}
+                </button>;
+              })}
+            </div>
+            {reservedAvatars.size >= AVATAR_IDS.length && <p className="muted">All six Codees are in use. Ask the organizer to open another lobby.</p>}
+            <button className="primary" type="submit" disabled={joining || !online || reservedAvatars.size >= AVATAR_IDS.length}>
+              {joining ? 'JOINING…' : 'ENTER THE OFFICE'}
+            </button>
           </form>
-        </> : session && <><h1>Lobby closed</h1><p>Ask the organizer when the next round starts.</p></>}
+        </> : session ? <><h1>Lobby closed</h1><p>Ask the organizer when the next round starts.</p></> :
+          <><p className="entry-kicker">CONNECTING</p><h1>Opening the office…</h1>
+            <p>We’re checking the game server. Your lobby will appear here shortly.</p></>}
       {err && <p className="error" role="alert">{err}</p>}
     </section>
+    {!game && session?.status === 'WAITING' &&
+      <PlayerList session={session} emptyMessage="Be the first to join the office." className="lobby-roster" />}
   </main>;
 
   if (view === 'admin') return <main className="container">
@@ -177,38 +218,62 @@ export default function App() {
     {game ? <AdminGame game={game} clock={clock} /> : <PlayerList session={session} />}
   </main>;
 
-  const inRound = game && (game.phase === 'PLAYING' || game.phase === 'QUESTION');
+  const inRound = game && (game.phase === 'PLAYING' || game.phase === 'QUESTION' || game.phase === 'FINAL_RUSH');
   return <main className={'container display' + (game ? ' game-shell' : '') + (inRound ? ' in-round' : '')}>
     <Brand />
     {game ? <DisplayGame game={game} clock={clock} /> : <>
-      <header className="heading"><h1>Air Office Rush</h1><Status value={session?.status} /></header>
-      <section className="hero">
-        <div><h2>Scan the QR code<br />to join the game!</h2>
-          <p>Connect to the event Wi-Fi, then scan with your phone camera.</p>
-          <div className="count"><b>{session?.players.length || 0}</b><span>of {session?.max_players || 12} players</span></div></div>
-        <div className="qr">{url ? <QRCodeSVG value={url} size={220} level="H" marginSize={4} /> : <span>Loading QR…</span>}<small>{url}</small></div>
+      <section className="entry-panel">
+        <div className="entry-copy">
+          <p className="entry-kicker">JETBRAINS MULTIPLAYER ARCADE</p>
+          <h1>Air Office <span>Rush</span></h1>
+          <p className="mission-line">Your mission: hunt bugs. Boost your score. Help Junie.</p>
+          <p className="entry-welcome">Welcome to the office. Team up, sharpen your instincts, and get ready to debug at speed.</p>
+          <ConnectionNotice online={online} unavailable={serverUnavailable} onRetry={retryConnection} />
+          <a className="primary entry-action" href={url || '/join'}>Enter Office <span aria-hidden="true">→</span></a>
+        </div>
+        <div className="entry-qr-panel">
+          <p className="entry-kicker">PLAYER ENTRY</p>
+          <h2>Scan to join the lobby</h2>
+          <div className="qr">{url ? <QRCodeSVG value={url} size={220} level="H" marginSize={4} /> : <span>Loading connection details…</span>}
+            {url && <small>{url}</small>}</div>
+          <p className="entry-qr-hint">Use your phone camera to enter the office.</p>
+        </div>
       </section>
       <PlayerList session={session} />
-      <p className="hint">Waiting for the organizer to start</p>
+      <p className="hint entry-hint">Waiting for the organizer to start the rush.</p>
     </>}
     {err && <p className="error" role="alert">{err}</p>}
   </main>;
 }
 
 function Brand() {
-  return <div className="brand"><span className="mark">JB</span> JETBRAINS QUEST</div>;
+  return <div className="brand"><span className="mark">JB</span>
+    <span className="brand-copy"><strong>AIR OFFICE RUSH</strong><small>JETBRAINS MULTIPLAYER ARCADE</small></span></div>;
 }
 function Status({ value }: { value?: string }) {
   return <span className={'status ' + (value || 'WAITING')}>{value || 'CONNECTING'}</span>;
 }
-function PlayerList({ session }: { session?: Session }) {
-  return <section className="panel">
+function ConnectionNotice({ online, unavailable, onRetry }: {
+  online: boolean; unavailable: boolean; onRetry: () => void;
+}) {
+  return <div className={'connection-notice' + (online ? ' connected' : unavailable ? ' unavailable' : '')} role="status" aria-live="polite">
+    <span className="connection-dot" />
+    <div><strong>{online ? 'SERVER CONNECTED' : unavailable ? 'SERVER UNAVAILABLE' : 'CONNECTING TO SERVER'}</strong>
+      <small>{online ? 'Ready to join' : unavailable ? 'Check the connection and retry' : 'Establishing a secure game connection'}</small>
+      <code>{API}</code></div>
+    {!online && unavailable && <button type="button" className="secondary retry-button" onClick={onRetry}>Retry</button>}
+  </div>;
+}
+function PlayerList({ session, emptyMessage = 'No players yet. Scan the QR code to join.', className = '' }: {
+  session?: Session; emptyMessage?: string; className?: string;
+}) {
+  return <section className={'panel roster-panel ' + className}>
     <div className="panel-title"><h2>Players</h2><span>{session?.players.length || 0} joined</span></div>
     <div className="players">{session?.players.map(player => <div className="player" key={player.id}>
       <Avatar player={player} /><b>{player.nickname}</b>
       <i className={player.connected ? 'online' : 'offline'} aria-label={player.connected ? 'Connected' : 'Disconnected'} />
     </div>)}
-      {!session?.players.length && <p className="muted">No players yet. Scan the QR code to join.</p>}
+      {!session?.players.length && <p className="muted">{emptyMessage}</p>}
     </div>
   </section>;
 }

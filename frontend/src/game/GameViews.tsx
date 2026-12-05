@@ -1,12 +1,14 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { boosts, formatTime, motionAt, seconds, type Clock, type Game, type Office, type Player, type Rank, type Send } from './state';
 import { Mascot, OfficeBoard } from './OfficeBoard';
+import { AVATARS, isAvatarId } from './identity';
 import './game.css';
 import './arcade.css';
 
 export function Avatar({ player }: { player: Player }) {
-  return <span className="avatar" data-color={player.avatar} aria-hidden="true">
-    {Array.from(player.nickname)[0]?.toUpperCase()}
+  const identity = isAvatarId(player.avatar) ? AVATARS[player.avatar] : AVATARS.blue;
+  return <span className="avatar" data-color={player.avatar} style={{ '--office-color': identity.color } as CSSProperties} aria-hidden="true">
+    <img src={identity.image} alt="" />
   </span>;
 }
 
@@ -28,7 +30,7 @@ export function OfficeCard({ office, game, clock, time, send }: {
       {office.sabotage_until > motion && <strong className="invasion">SABOTAGED</strong>}
       {effect && <strong>{boosts[effect.type].name} · {seconds(effect.ends_at, motion)}s
         {send && <> · {boosts[effect.type].message}</>}</strong>}
-      {game.phase === 'QUESTION' && <span>Air knowledge round</span>}
+      {game.phase === 'QUESTION' && <span>IDE question {game.question?.number}</span>}
     </div>
   </article>;
 }
@@ -65,7 +67,7 @@ function Podium({ rows }: { rows: Rank[] }) {
   return <div className="podium-stage">{winners.map((row, i) => row ?
     <article key={row.id} className={'podium-place place-' + row.rank}
       style={{ '--office-color': row.color } as CSSProperties}>
-      <Mascot className="victory" /><Avatar player={row} /><strong>#{row.rank} {row.nickname}</strong>
+      <Mascot className="victory" avatar={row.avatar} /><strong>#{row.rank} {row.nickname}</strong>
       <b>{row.score} XP</b>
     </article> : <div key={i} />)}</div>;
 }
@@ -80,15 +82,15 @@ export function GameResults({ game, playerId }: { game: Game; playerId?: string 
   return <>
     <h1>{row ? 'Your results' : game.solo ? 'Solo round complete' : 'Round complete'}</h1>
     {row ? <div className="personal-results">
-      <Mascot className="victory" /><Avatar player={row} /><h2>{row.nickname}</h2>
+      <Avatar player={row} /><h2>{row.nickname}</h2>
       <p><strong>{row.score} points · Rank #{row.rank}</strong></p>
-      <p>{row.bugs_fixed} bugs fixed · {row.code_hits ?? 0} code bonuses · {row.correct_answers} correct Air answers</p>
+      <p>{row.bugs_fixed} bugs fixed · {row.correct_answers} correct JetBrains answers</p>
       <p>{row.boosts_used} boosts activated{!game.solo && <> · {row.sabotages_used} sabotages used</>}</p>
       {game.solo && game.personal_best != null && <p>Solo personal best · {game.personal_best} points</p>}
     </div> : <>
-      {winner && (game.solo ? <div className="solo-victory"><Mascot className="victory" />
+      {winner && (game.solo ? <div className="solo-victory"><Mascot className="victory" avatar={winner.avatar} />
         <h2>{winner.nickname} · {winner.score} XP</h2>
-        <p>{winner.bugs_fixed} bugs fixed · {winner.code_hits ?? 0} code bonuses</p></div> :
+        <p>{winner.bugs_fixed} bugs fixed · {winner.correct_answers} correct JetBrains answers</p></div> :
         <><h2 className="winner">OFFICE CHAMPION! · {winner.nickname}</h2>
           <Podium rows={game.leaderboard} /></>)}
       {!game.solo && <Leaderboard rows={game.leaderboard} final />}
@@ -106,36 +108,32 @@ export function MobileGame({ game, playerId, clock, send }: {
   if (!office) return <p>Reconnecting to your office…</p>;
   if (game.phase === 'COUNTDOWN') return <>
     <h1>Air Office Rush</h1><Countdown game={game} time={time} />
-    <p>Catch bugs on code lines for 3× points!</p>
+    <p>Catch the bugs before the clock runs out.</p>
   </>;
-  const playing = game.phase === 'PLAYING' && time < game.ends_at;
+  const playing = (game.phase === 'PLAYING' || game.phase === 'FINAL_RUSH') && time < game.ends_at;
   const q = game.question;
   const rush = time >= (game.final_rush_at ?? Infinity);
   return <>
+    <p className="how-to-play">Tap the bugs in your office. Quick IDE questions are worth 5 bonus points.</p>
     <header className={'game-heading' + (game.ends_at - time <= 10_000 ? ' urgent' : '')}><h1>{rush ? 'FINAL RUSH' : 'Air Office Rush'}</h1>
       {time < game.starts_at + 750 && <strong className="go-signal" role="status">GO!</strong>}
       <strong>{formatTime(seconds(game.ends_at, time))}</strong></header>
     {q && <section className="game-question">
-      <h2>Air knowledge round {q.number}</h2><strong className="question-clock">{seconds(q.ends_at, time)}s</strong>
-      {q.answered ? <p>Answer locked in. Gameplay resumes when time is up.</p> : <>
-        <p>{q.fact}</p><h3>{q.prompt}</h3>
+      <div className="question-heading"><h2>JetBrains IDE · Question {q.number}</h2><strong className="question-clock">{seconds(q.ends_at, time)}s</strong></div>
+      {q.answered ? <p className="answer-locked">Answer locked in ✓</p> : <>
+        <h3>{q.prompt}</h3>
         <div className="game-controls">{q.options?.map((option, choice) =>
           <button type="button" key={option} disabled={time >= q.ends_at}
-            onClick={() => q.id && send('question:answer', { questionId: q.id, choice })}>{option}</button>)}</div>
+            onClick={() => q.id && send('question:answer', { questionId: q.id, choice })}>
+            <b>{String.fromCharCode(65 + choice)}</b><span>{option}</span></button>)}</div>
       </>}
     </section>}
     <OfficeCard office={office} game={game} time={time} clock={clock} send={playing ? send : undefined} />
-    {playing && office.tokens > 0 && <details className="game-ability">
-      <summary>{game.solo ? 'Air Agent Boost' : 'Bug Invasion'} · {office.tokens} available</summary>
-      <div className="game-controls">{game.solo
-        ? <button disabled={!!office.effect} onClick={() => send('agent:activate')}>Activate boost</button>
-        : game.leaderboard.filter(p => p.id !== playerId && p.connected).map(p =>
-          <button key={p.id} style={{ '--office-color': p.color } as CSSProperties}
-            onClick={() => send('sabotage:send', { targetPlayerId: p.id })}>
-            <Avatar player={p} /> {p.nickname} · {p.score} pts
-          </button>)}</div>
-      {!game.solo && !game.leaderboard.some(p => p.id !== playerId && p.connected) && <p>No connected opponents.</p>}
-    </details>}
+    {playing && office.tokens > 0 && <section className="game-ability">
+      <strong>Air Agent ready · {office.tokens}</strong>
+      <p>Send Junie to fix up to 3 bugs automatically.</p>
+      <div className="game-controls"><button disabled={!!office.effect} onClick={() => send('agent:activate')}>Activate Air Agent</button></div>
+    </section>}
     <Leaderboard rows={game.leaderboard} />
   </>;
 }
@@ -145,7 +143,7 @@ export function DisplayGame({ game, clock }: { game: Game; clock: Clock }) {
   if (game.phase === 'FINISHED' || game.phase === 'INTERRUPTED') return <GameResults game={game} />;
   if (game.phase === 'COUNTDOWN') return <>
     <h1>JetBrains Air Office Rush</h1><Countdown game={game} time={time} />
-    <p className="countdown-tip">Catch bugs on code lines for 3× points!</p>
+    <p className="countdown-tip">Choose your Codee, hunt bugs, and answer quick IDE questions.</p>
   </>;
   const cols = game.offices.length <= 2 ? game.offices.length : game.offices.length <= 4 ? 2 : game.offices.length <= 9 ? 3 : 4;
   const rush = time >= (game.final_rush_at ?? Infinity);
@@ -155,8 +153,9 @@ export function DisplayGame({ game, clock }: { game: Game; clock: Clock }) {
         <small>{game.leaderboard.filter(player => player.connected).length} active · {rush ? 'FINAL RUSH' : game.question ? 'KNOWLEDGE ROUND' : 'DEBUGGING'}</small></div>
       <div className="broadcast-event" aria-live="polite">
         {time < game.starts_at + 750 ? 'GO!' : game.question ? <div className="display-question">
-          <small>AIR KNOWLEDGE ROUND · {game.question.answered_count ?? 0} answered</small>
+          <small>JETBRAINS IDE QUESTION {game.question.number} · {game.question.answered_count ?? 0} answered</small>
           <div>{game.question.prompt} <strong className="question-clock">{seconds(game.question.ends_at, time)}s</strong></div>
+          <small className="display-options">{game.question.options?.map((option, index) => `${String.fromCharCode(65 + index)}. ${option}`).join('   ')}</small>
         </div> : game.notice && game.notice.ends_at > motionAt(game, time) &&
           <>{game.notice.attacker} sent a Bug Invasion to {game.notice.target}!</>}
       </div>
@@ -175,7 +174,7 @@ export function AdminGame({ game, clock }: { game: Game; clock: Clock }) {
   return <section className="admin-game">
     <h2>{game.phase} · {game.phase === 'COUNTDOWN' ?
       seconds(game.starts_at, time) + 's to start' : formatTime(seconds(game.ends_at, time))}</h2>
-    <p>Question {game.question_number ?? 0} / {game.question_starts?.length ?? 2}
+    <p>Question {game.question_number ?? 0} / {game.question_starts?.length ?? 3}
       {game.question && <> · {game.question.answered_count ?? 0} answered this question · {seconds(game.question.ends_at, time)}s left</>}
       {game.answered_count != null && <> · {game.answered_count} answers submitted</>}
     </p>

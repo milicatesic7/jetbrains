@@ -1,17 +1,10 @@
 import { useEffect, useRef, type CSSProperties } from 'react';
 import { boosts, bugPosition, motionAt, type Clock, type Game, type Office, type Send } from './state';
+import { AVATARS, isAvatarId } from './identity';
 
-export function Mascot({ className = '' }: { className?: string }) {
-  return <svg className={'office-mascot ' + className} viewBox="0 0 86 85" aria-hidden="true">
-    <ellipse cx="43" cy="76" rx="25" ry="5" fill="#2e1942" opacity=".25"/>
-    <path d="M29 61q-5 9-14 10m42-10q4 9 14 10" stroke="#342354" strokeWidth="8" strokeLinecap="round"/>
-    <path d="M13 46c-9-8-9-19-4-22 6-4 12 7 16 6m47 15c8-6 10-18 4-21-5-3-11 8-16 6" fill="#ffd8aa" stroke="#342354" strokeWidth="3" strokeLinecap="round"/>
-    <path d="M16 37C16 18 31 10 40 10c9 0 15-6 15-8 4 2 7 8 5 14 10 6 14 14 14 25 0 18-13 27-30 27S16 58 16 37Z" fill="var(--office-color, #c7a7ff)" stroke="#342354" strokeWidth="3"/>
-    <path d="M34 46q9 12 18 0" fill="#492747"/>
-    <ellipse cx="32" cy="35" rx="4" ry="6" fill="#231b37"/><ellipse cx="54" cy="35" rx="4" ry="6" fill="#231b37"/>
-    <circle cx="33" cy="33" r="1.3" fill="white"/><circle cx="55" cy="33" r="1.3" fill="white"/>
-    <path d="M23 44h5m31 0h5" stroke="#fa7ea5" strokeWidth="4" strokeLinecap="round"/>
-  </svg>;
+export function Mascot({ className = '', avatar = 'blue' }: { className?: string; avatar?: string }) {
+  const identity = isAvatarId(avatar) ? AVATARS[avatar] : AVATARS.blue;
+  return <img className={'office-mascot ' + className} src={identity.image} alt="" />;
 }
 
 function Furniture() {
@@ -39,7 +32,7 @@ export function OfficeBoard({ office, game, clock, send }: {
 }) {
   const nodes = useRef(new Map<string, HTMLElement>());
   const mascot = useRef<HTMLDivElement>(null);
-  const lines = game.lines ?? [];
+  const lines: NonNullable<Game['lines']> = [];
   const inspecting = office.effect?.type === 'inspection';
   useEffect(() => {
     let frame = 0;
@@ -61,12 +54,8 @@ export function OfficeBoard({ office, game, clock, send }: {
         node.style.left = x * 100 + '%';
         node.style.top = y * 100 + '%';
         node.hidden = motion >= bug.expires_at;
-        const overCode = bug.points > 0 && lines.some(line =>
-          motion < line.expires_at && motion >= line.spawned_at && x >= line.x &&
-          x <= line.x + line.width && y >= line.y && y <= line.y + line.height);
-        node.classList.toggle('bonus-target', overCode);
       }
-      if (game.phase === 'PLAYING') frame = requestAnimationFrame(draw);
+      if (game.phase === 'PLAYING' || game.phase === 'FINAL_RUSH') frame = requestAnimationFrame(draw);
     }
     draw();
     return () => cancelAnimationFrame(frame);
@@ -85,7 +74,7 @@ export function OfficeBoard({ office, game, clock, send }: {
         i % 2 ? <em className={part.startsWith('"') ? 'string' : 'token'} key={i}>{part}</em> : part)}</code>
     </div>)}
     <div ref={mascot} className={'mascot-position' + (recent ? ' celebrating' : '')}>
-      <Mascot key={recent?.id} />
+      <Mascot key={recent?.id} avatar={office.avatar} />
     </div>
     {office.bugs.map(bug => {
       const ref = (node: HTMLElement | null) => {
@@ -95,7 +84,8 @@ export function OfficeBoard({ office, game, clock, send }: {
       const className = 'office-bug ' + bug.type + (inspecting && bug.points >= 3 ? ' inspected' : '');
       const style = { ...anchored(bug.x, bug.y), '--bug-size': bug.size + 'px' } as CSSProperties;
       const hit = () => send?.('bug:hit', { bugId: bug.id });
-      const features = <span className="bug-face"><i /><i /></span>;
+      const features = <><span className="bug-antenna" /><span className="bug-face"><i /><i /></span>
+        <small className="bug-points">+{bug.points}</small></>;
       return send ? <button key={bug.id} ref={ref} type="button" className={className} style={style}
         data-bug-id={bug.id} aria-label={'Fix ' + bug.type + ' bug'}
         onPointerDown={event => { if (event.button === 0) hit(); }}
@@ -109,8 +99,8 @@ export function OfficeBoard({ office, game, clock, send }: {
       {pickupIcon}</button> :
       <span className={'office-pickup ' + pickup.type} style={anchored(pickup.x, pickup.y)} title={boosts[pickup.type].name}>
         {pickupIcon}</span>)}
-    {office.feedback.map(hit => <span key={hit.id} className={'score-pop ' + hit.type + (hit.line_id ? ' bonus' : '')}
-      style={anchored(hit.x, hit.y)}>{hit.line_id && <small>CODE FIX! · 3× BONUS</small>}+{hit.points} XP</span>)}
+    {office.feedback.map(hit => <span key={hit.id} className={'score-pop ' + hit.type}
+      style={anchored(hit.x, hit.y)}>+{hit.points} points</span>)}
   </div>;
 }
 

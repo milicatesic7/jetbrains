@@ -1,6 +1,6 @@
 # JetBrains Quest
 
-Air Office Rush is a local Wi-Fi arcade game for one to twelve players. A booth display shows every player's office while players tap bugs on their phones. The organizer controls the round from the admin dashboard.
+Air Office Rush is a local Wi-Fi arcade game for up to six players. A booth display shows every player's office while players tap bugs on their phones. The organizer controls the round from the admin dashboard.
 
 ## Requirements
 
@@ -16,7 +16,7 @@ Find the laptop's Wi-Fi IPv4 address with `ipconfig` on Windows. Set these value
 ```dotenv
 APP_URL=http://<LAPTOP_LAN_IP>:5173
 ADMIN_TOKEN=<choose-a-private-token>
-MAX_PLAYERS=12
+MAX_PLAYERS=6
 CORS_ORIGINS=http://<LAPTOP_LAN_IP>:5173,http://localhost:5173
 ```
 
@@ -40,11 +40,11 @@ Use the laptop's LAN IP in both URLs so that phones can reach them. The frontend
 
 ## Play a round
 
-- Open `http://<LAPTOP_LAN_IP>:5173/display` on the booth screen and scan the QR code. Enter a nickname and choose a color at `/join`.
-- Open `/admin`, enter the configured token, and press **START GAME**. The lobby closes and a five-second countdown leads into a 90-second round.
-- Tap normal, speed, glitch, and golden bugs for 1, 2, 3, and 5 points. A manual hit earns triple the base value when the bug's center is on a code strip at the server's accepted hit time. The final rush starts at 70 seconds.
-- Tap a collectible to use **Breakpoint**, **Quick Fix**, **Code Inspection**, or **Air Agent**. Breakpoint freezes an office's bugs for three seconds. Quick Fix removes up to three scoring bugs. Inspection highlights valuable bugs and code strips for five seconds. Air Agent fixes up to three scoring bugs over five seconds. Automatic fixes award base points. These effects are arcade interpretations of debugging and agent workflows.
-- Air knowledge questions open at 30 and 60 seconds. Each question pauses the offices and their effects for ten seconds while the round timer continues.
+- Open `http://<LAPTOP_LAN_IP>:5173/display` on the booth screen and scan the QR code. Enter a nickname and choose one of six Codee PNG avatars at `/join`. Each avatar can belong to one player in a session; occupied choices update live and the server rejects duplicate claims.
+- Open `/admin`, enter the configured token, and press **START GAME**. The lobby closes and a five-second countdown leads into a 60-second round.
+- Tap normal, speed, glitch, and golden bugs for 1, 2, 3, and 5 points. Bugs pause during quiz questions and return automatically when each ten-second question window closes. FINAL RUSH begins at 55 seconds, with faster spawns, and the round ends at 60 seconds.
+- Tap a collectible to use **Breakpoint**, **Quick Fix**, **Code Inspection**, or **Air Agent**. Breakpoint freezes an office's bugs for three seconds. Quick Fix removes up to three scoring bugs. Inspection highlights valuable bugs for five seconds. Air Agent fixes up to three scoring bugs over five seconds. Automatic fixes award base points. These effects are arcade interpretations of debugging and agent workflows.
+- Three randomly selected, distinct JetBrains IDE questions open at 15, 30, and 45 seconds. Each question pauses bug movement and tapping for exactly ten seconds while the overall round timer continues. Correct answers earn five points; incorrect answers do not subtract points.
 - A correct answer grants **Bug Invasion** in multiplayer. Select a connected opponent to add eight zero-point distraction bugs to their office for five seconds of play. Each target can have one invasion at a time. In solo play, the reward is an Air Agent activation.
 - The organizer can use **END GAME** to finish early or **RESET SESSION** to open a fresh lobby. The same browser can rejoin with its saved identity. Solo personal bests include completed solo rounds for that browser identity.
 
@@ -54,7 +54,7 @@ The backend binds each player's existing browser credential to their Socket.IO c
 
 SQLite stores round metadata and standings at five-second checkpoints and on completion. Completed results survive a restart and remain in history when the lobby resets. If the server restarts during play, the current round becomes **Interrupted** and the dashboard shows the most recent checkpoint. The organizer can reset to play again. Bug positions, pending answers, and ability inventories are held in memory for the live round.
 
-Edit the quiz in `backend/app/questions.py`. Tune timings, movement, bug sizes, point values, and boost settings in `backend/app/arcade.py`. The room art and original mascot-inspired character are inline SVGs rendered locally.
+The six player identities use the local PNG images in `frontend/src/avatars/`. Edit the question bank in `backend/app/questions.py`. Tune timings, movement, bug sizes, point values, and boost settings in `backend/app/arcade.py`.
 
 ## Verify locally
 

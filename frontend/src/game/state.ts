@@ -38,7 +38,7 @@ export type Question = {
   id?: string; fact?: string; prompt?: string; options?: string[]; answered?: boolean;
 };
 export type Game = {
-  session_id: string; phase: 'COUNTDOWN' | 'PLAYING' | 'QUESTION' | 'FINISHED' | 'INTERRUPTED';
+  session_id: string; phase: 'COUNTDOWN' | 'PLAYING' | 'QUESTION' | 'FINAL_RUSH' | 'FINISHED' | 'INTERRUPTED';
   starts_at: number; ends_at: number; motion_at: number; solo: boolean;
   question: Question | null; question_number?: number; answered_count?: number;
   offices: Office[]; leaderboard: Rank[]; personal_best?: number;
@@ -79,7 +79,7 @@ export function formatTime(value: number) {
   return [Math.floor(value / 60), value % 60].map(part => String(part).padStart(2, '0')).join(':');
 }
 export function motionAt(game: Game, now: number) {
-  if (game.phase !== 'PLAYING') return game.motion_at;
+  if (game.phase !== 'PLAYING' && game.phase !== 'FINAL_RUSH') return game.motion_at;
   const nextPause = game.question_starts?.find(start => start > game.server_now) ?? game.ends_at;
   return game.motion_at + Math.max(0, Math.min(now, game.ends_at, nextPause) - game.server_now);
 }
