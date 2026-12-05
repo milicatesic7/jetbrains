@@ -1,6 +1,8 @@
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 import tempfile
+import threading
 import unittest
 from contextlib import closing, suppress
 from pathlib import Path
@@ -20,6 +22,15 @@ def make_round(*ids):
 
 
 class MechanicsTests(unittest.TestCase):
+    def test_requested_round_and_question_durations(self):
+        round_ = make_round("a")
+        self.assertEqual(round_.ends - round_.starts, 50_000)
+        self.assertEqual(QUESTION_WINDOW, 7_000)
+        for offset in QUESTION_TIMES:
+            self.assertLessEqual(offset + QUESTION_WINDOW, DURATION)
+            self.assertIsNotNone(round_.question(round_.starts + offset + QUESTION_WINDOW - 1))
+            self.assertIsNone(round_.question(round_.starts + offset + QUESTION_WINDOW))
+
     def test_correct_answer_unlocks_air_agent_for_multiplayer(self):
         round_ = make_round("a", "b")
         players = {"a", "b"}
@@ -46,9 +57,8 @@ class MechanicsTests(unittest.TestCase):
             self.assertEqual(round_.phase(opens - 1), "PLAYING")
             self.assertEqual(round_.phase(opens), "QUESTION")
             self.assertEqual(round_.motion_time(opens), round_.motion_time(opens + QUESTION_WINDOW))
-            self.assertEqual(round_.phase(opens + QUESTION_WINDOW), "PLAYING")
-        self.assertEqual(round_.phase(start + 54_999), "QUESTION")
-        self.assertEqual(round_.phase(start + 55_000), "FINAL_RUSH")
+            expected_resume = "FINAL_RUSH" if offset == QUESTION_TIMES[-1] else "PLAYING"
+            self.assertEqual(round_.phase(opens + QUESTION_WINDOW), expected_resume)
         self.assertEqual(round_.phase(start + DURATION - 1), "FINAL_RUSH")
         self.assertEqual(round_.phase(start + DURATION), "FINISHED")
 
@@ -77,20 +87,30 @@ class MechanicsTests(unittest.TestCase):
         self.assertNotIn("answer", question["question"])
         self.assertEqual(len(round_.questions), 3)
         self.assertEqual(len({item["id"] for item in round_.questions}), 3)
+        self.assertEqual(round_.questions, make_round("a", "b", "c").questions)
         self.assertEqual([office["id"] for office in question["offices"]], ["a"])
         self.assertEqual(len(round_.snapshot(now, "display", None, players)["question"]["options"]), 3)
         self.assertEqual(len(round_.snapshot(now, "display", None, players)["offices"]), 3)
+        bug = round_.make_bug("normal", round_.motion_time(now), round_.random)
+        round_.offices["a"].bugs[bug["id"]] = bug
+        self.assertEqual(round_.action("a", "bug:hit", {"bugId": bug["id"]}, now, players), "Gameplay is paused.")
         correct = round_.questions[0]["answer"]
         for pid, choice in [("a", correct), ("b", (correct + 1) % 3), ("c", correct)]:
             answer = {"questionId": question["question"]["id"], "choice": choice}
             self.assertIsNone(round_.action(pid, "question:answer", answer, now, players))
-            self.assertIsNotNone(round_.action(pid, "question:answer", answer, now, players))
+            self.assertIsNone(round_.action(pid, "question:answer", {**answer, "choice": (choice + 1) % 3}, now + 1000, players))
+            self.assertIsNone(round_.action(pid, "question:answer", answer, now + 2000, players))
         self.assertEqual(round_.offices["a"].tokens, 0)
         playing = now + QUESTION_WINDOW
         round_.advance(playing)
         self.assertEqual(round_.offices["a"].score, 5)
         self.assertEqual(round_.offices["b"].score, 0)
         self.assertEqual(round_.offices["b"].tokens, 0)
+        self.assertEqual(round_.offices["c"].score, 5)
+        self.assertEqual(round_.total_answers, 3)
+        self.assertIsNotNone(round_.action("a", "question:answer", {
+            "questionId": question["question"]["id"], "choice": correct,
+        }, playing, players))
         target = {"targetPlayerId": "b"}
         self.assertIsNotNone(round_.action("a", "sabotage:send", target, playing, {"a", "c"}))
         self.assertIsNone(round_.action("a", "sabotage:send", target, playing, players))
@@ -102,7 +122,7 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(len(distractions), 8)
         self.assertIsNone(round_.action("b", "bug:hit", {"bugId": distractions[0]["id"]}, playing, players))
         self.assertEqual(round_.offices["b"].score, 0)
-        round_.advance(playing + 5000)
+        round_.advance(playing + QUESTION_WINDOW + 5000)
         self.assertFalse(any(bug["type"] == "sabotage" for bug in bugs.values()))
 
     def test_solo_agent_awards_server_points_and_keeps_ties_deterministic(self):
@@ -128,22 +148,6 @@ class MechanicsTests(unittest.TestCase):
         self.assertGreater(office.effect["ends_at"], motion)
         self.assertEqual([row["id"] for row in make_round("b", "a").leaderboard()], ["a", "b"])
 
-    def test_decorative_code_bonus_is_removed_from_scoring(self):
-        round_ = make_round("a")
-        office = round_.offices["a"]
-        motion = 960
-        now = round_.starts + motion
-        for expires, expected in ((motion + 1, 3), (motion, 3)):
-            bug = round_.make_bug("glitch", 300, round_.random)
-            office.bugs[bug["id"]] = bug
-            x, y = position(bug, motion)
-            round_.lines = [{"id": "line", "x": x - .01, "y": y - .01,
-                             "width": .02, "height": .02, "spawned_at": 500, "expires_at": expires}]
-            before = office.score
-            self.assertIsNone(round_.action("a", "bug:hit", {"bugId": bug["id"], "multiplier": 99}, now, {"a"}))
-            self.assertEqual(office.score - before, expected)
-        self.assertEqual(office.code_hits, 0)
-
     def test_collectible_validation_freeze_and_inspection(self):
         round_ = make_round("a", "b")
         now = round_.starts + 13_000
@@ -161,12 +165,14 @@ class MechanicsTests(unittest.TestCase):
         self.assertEqual(position(frozen, 13_000), position(frozen, 15_000))
         self.assertNotEqual(position(moving, 13_000), position(moving, 15_000))
         self.assertNotEqual(position(frozen, 13_000), position(frozen, 16_500))
-        round_.advance(now + 3000)
-        a.pickup = {"id": "inspect", "type": "inspection", "expires_at": 17_000}
-        self.assertIsNotNone(round_.action("a", "boost:collect", {"boostId": "inspect"}, now + 4000, {"a"}))
+        active_at = round_.starts + QUESTION_TIMES[0] + QUESTION_WINDOW + 1
+        active_motion = round_.motion_time(active_at)
+        a.effect = None
+        a.pickup = {"id": "inspect", "type": "inspection", "expires_at": active_motion}
+        self.assertIsNotNone(round_.action("a", "boost:collect", {"boostId": "inspect"}, active_at, {"a"}))
         a.pickup["expires_at"] += 1
-        self.assertIsNone(round_.action("a", "boost:collect", {"boostId": "inspect"}, now + 4000, {"a"}))
-        self.assertEqual(a.effect, {"type": "inspection", "ends_at": 22_000})
+        self.assertIsNone(round_.action("a", "boost:collect", {"boostId": "inspect"}, active_at, {"a"}))
+        self.assertEqual(a.effect, {"type": "inspection", "ends_at": active_motion + 5000})
 
     def test_quick_fix_awards_base_points_only(self):
         round_ = make_round("a")
@@ -174,14 +180,30 @@ class MechanicsTests(unittest.TestCase):
         for kind in ("normal", "glitch", "golden", "fast"):
             bug = round_.make_bug(kind, 0, round_.random)
             office.bugs[bug["id"]] = bug
-        round_.lines = [{"id": "full", "x": 0, "y": 0, "width": 1, "height": 1,
-                         "spawned_at": 0, "expires_at": 9000}]
         office.pickup = {"id": "quick", "type": "quick_fix", "expires_at": 1500}
         self.assertIsNone(round_.action("a", "boost:collect", {"boostId": "quick"}, round_.starts + 1000, {"a"}))
-        self.assertEqual((office.score, office.bugs_fixed, office.code_hits, len(office.bugs)), (9, 3, 0, 1))
+        self.assertEqual((office.score, office.bugs_fixed, len(office.bugs)), (9, 3, 1))
 
 
 class PersistenceTests(unittest.TestCase):
+    def test_simultaneous_avatar_claims_only_allow_one_winner(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(store, "DB_PATH", Path(directory) / "claims.sqlite3"):
+                store.init()
+                def claim(name):
+                    # Synchronize callers before they contend for the same transactional claim.
+                    gate.wait()
+                    try:
+                        store.join(name, "green")
+                        return True
+                    except ValueError:
+                        return False
+                gate = threading.Barrier(2)
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    results = list(pool.map(claim, ("Ada", "Grace")))
+                self.assertEqual(sum(results), 1)
+                self.assertEqual(len(store.snapshot()["players"]), 1)
+
     def test_avatar_claims_are_exclusive_validated_and_released_on_disconnect(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "avatars.sqlite3"

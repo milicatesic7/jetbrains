@@ -4,20 +4,17 @@ import random
 import uuid
 
 from .questions import QUESTION_BANK
+from .avatars import AVATARS
 from .arcade import (
     AGENT_STEP, BOOST_DURATION, BOOST_INTERVAL, BOOST_LIFETIME, BUG_CAP, BUG_RULES,
-    BUG_WEIGHTS, CODE, CODE_INTERVAL, CODE_LIFETIME, DURATION, FINAL_RUSH,
-    QUESTION_TIMES, QUESTION_WINDOW, SPAWN_INTERVAL, SPEED_SCALE, line_at, position,
+    BUG_WEIGHTS, DURATION, FINAL_RUSH, QUESTION_TIMES, QUESTION_WINDOW,
+    SPAWN_INTERVAL, SPEED_SCALE, position,
 )
 
 COUNTDOWN = 5_000
 QUESTION_INTERVAL = QUESTION_TIMES[0]
 SABOTAGE_DURATION = 5_000
 SABOTAGE_COUNT = 8
-AVATAR_COLORS = {"blue": "#00AEEF", "green": "#00C875", "orange": "#FF7900",
-                 "pink": "#F20B59", "purple": "#A56EFF", "yellow": "#E6F000"}
-
-
 @dataclass
 class Office:
     player: dict
@@ -28,7 +25,6 @@ class Office:
     tokens: int = 0
     sabotages_used: int = 0
     boosts_used: int = 0
-    code_hits: int = 0
     sabotage_until: int = 0
     pickup: dict | None = None
     effect: dict | None = None
@@ -44,13 +40,12 @@ class Round:
         self.starts = now + COUNTDOWN
         self.ends = self.starts + DURATION
         self.offices = {
-            p["id"]: Office(p, AVATAR_COLORS.get(p["avatar"], AVATAR_COLORS["blue"])) for p in session["players"]
+            p["id"]: Office(p, AVATARS.get(p["avatar"], AVATARS["blue"])["color"])
+            for p in session["players"]
         }
         self.solo = len(self.offices) == 1
         self.next_spawn = 0
-        self.next_code = 650
         self.next_boost = 13_000
-        self.lines = []
         self.question_index = 0
         self.answers = {}
         self.total_answers = 0
@@ -140,9 +135,6 @@ class Round:
                     changed = True
         elapsed = now - self.starts
         level = 2 if elapsed >= FINAL_RUSH else 1 if elapsed >= QUESTION_TIMES[0] + QUESTION_WINDOW else 0
-        lines = [line for line in self.lines if line["expires_at"] > motion]
-        changed = changed or len(lines) != len(self.lines)
-        self.lines = lines
         if motion >= self.next_boost:
             kind = self.boost_types.pop(0)
             pickup = {
@@ -171,14 +163,12 @@ class Round:
         if not bug["points"]:
             return
         x, y = position(bug, motion)
-        line = None
         points = bug["points"]
         office.score += points
         office.bugs_fixed += 1
-        office.code_hits += 0
         office.feedback = [*office.feedback[-7:], {
             "id": bug["id"], "x": x, "y": y, "points": points, "at": motion,
-            "line_id": line["id"] if line else None, "type": bug["type"], "automatic": automatic,
+            "type": bug["type"], "automatic": automatic,
         }]
 
     def activate(self, office, kind, motion):
@@ -211,10 +201,12 @@ class Round:
             if data.get("questionId") != question["id"] or type(choice) is not int or not 0 <= choice < len(question["options"]):
                 return "Choose an answer for the current question."
             answers = self.answers.setdefault(index, {})
-            if pid in answers:
-                return "Your answer is already locked in."
+            previous = answers.get(pid)
+            if previous == choice:
+                return None
             answers[pid] = choice
-            self.total_answers += 1
+            if previous is None:
+                self.total_answers += 1
             return None
         if phase not in ("PLAYING", "FINAL_RUSH"):
             return "Gameplay is paused."
@@ -268,8 +260,7 @@ class Round:
         return [
             {**office.player, "color": office.color, "rank": rank, "score": office.score,
              "bugs_fixed": office.bugs_fixed, "correct_answers": office.correct_answers,
-             "sabotages_used": office.sabotages_used, "boosts_used": office.boosts_used,
-             "code_hits": office.code_hits}
+             "sabotages_used": office.sabotages_used, "boosts_used": office.boosts_used}
             for rank, office in enumerate(offices, 1)
         ]
 
@@ -288,11 +279,12 @@ class Round:
             if view == "player" and pid in self.offices:
                 question.update({key: item[key] for key in ("id", "prompt", "options")})
                 question["answered"] = pid in self.answers.get(index, {})
+                question["selected_choice"] = self.answers.get(index, {}).get(pid)
         return {
             "session_id": self.id, "phase": self.phase(now), "starts_at": self.starts,
             "ends_at": self.ends, "motion_at": motion,
             "question_starts": [self.starts + starts for starts in QUESTION_TIMES],
-            "final_rush_at": self.starts + FINAL_RUSH, "lines": [],
+            "final_rush_at": self.starts + FINAL_RUSH,
             "solo": self.solo, "question": question,
             "question_number": sum(now >= self.starts + start for start in QUESTION_TIMES),
             "answered_count": self.total_answers if view == "admin" else None,

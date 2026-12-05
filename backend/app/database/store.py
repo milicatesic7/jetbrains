@@ -6,11 +6,10 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 
 from ..config import DB_PATH, MAX_PLAYERS
-from ..game import COUNTDOWN
 from ..arcade import DURATION
+from ..avatars import AVATAR_IDS
 
 lock = threading.RLock()
-AVATARS = {"blue", "green", "orange", "pink", "purple", "yellow"}
 
 
 def iso(milliseconds=None):
@@ -21,10 +20,13 @@ def iso(milliseconds=None):
 
 @contextmanager
 def transaction():
-    with lock, closing(sqlite3.connect(DB_PATH, timeout=10)) as connection:
-        connection.row_factory = sqlite3.Row
-        with connection:
-            yield connection
+    try:
+        with lock, closing(sqlite3.connect(DB_PATH, timeout=10)) as connection:
+            connection.row_factory = sqlite3.Row
+            with connection:
+                yield connection
+    except sqlite3.IntegrityError as exc:
+        raise ValueError("That Codee is already in use. Choose another avatar.") from exc
 
 
 def current(connection):
@@ -51,6 +53,7 @@ def init():
         c.execute("UPDATE session SET status='INTERRUPTED' WHERE status='IN_PROGRESS'")
         c.execute("UPDATE office_rounds SET status='INTERRUPTED' WHERE status='IN_PROGRESS'")
         c.execute("UPDATE players SET connected=0")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS active_avatar_claim ON players(session_id, avatar) WHERE connected=1")
         c.execute("UPDATE session SET duration=?, max_players=? WHERE status='WAITING'",
                   (DURATION // 1000, capacity()))
 
@@ -75,7 +78,7 @@ def join(nickname, avatar, credential=None):
         raise ValueError("Enter a nickname between 1 and 24 characters.")
     if credential and len(credential) > 128:
         raise ValueError("Invalid player identity.")
-    if avatar not in AVATARS:
+    if avatar not in AVATAR_IDS:
         raise ValueError("Choose one of the six available Codee avatars.")
     with transaction() as c:
         s = current(c)

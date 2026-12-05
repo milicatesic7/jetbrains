@@ -1,6 +1,7 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 import { boosts, bugPosition, motionAt, type Clock, type Game, type Office, type Send } from './state';
 import { AVATARS, isAvatarId } from './identity';
+import bugImage from '../images/bug.png';
 
 export function Mascot({ className = '', avatar = 'blue' }: { className?: string; avatar?: string }) {
   const identity = isAvatarId(avatar) ? AVATARS[avatar] : AVATARS.blue;
@@ -16,7 +17,6 @@ function Furniture() {
     <path d="M349 200v40m136-40v40" stroke="#805b80" strokeWidth="13" strokeLinecap="round"/>
     <rect x="332" y="185" width="169" height="17" rx="7" fill="#f7d1ab" stroke="#9c7485" strokeWidth="3"/>
     <rect x="371" y="125" width="85" height="52" rx="8" fill="#443453" stroke="#9c7485" strokeWidth="4"/>
-    <path d="M382 140h28m-28 10h43m-43 10h20" stroke="#c5baff" strokeWidth="3" strokeLinecap="round"/>
     <path d="M412 176v9m-13 0h26" stroke="#805b80" strokeWidth="5" strokeLinecap="round"/>
     <path d="M74 213q-21-33-4-40 14 3 13 34 1-43 21-41 10 12-16 46" fill="#72a886"/>
     <path d="m67 209 4 25h24l4-25Z" fill="#d78f86"/>
@@ -25,18 +25,24 @@ function Furniture() {
 }
 
 const anchored = (x: number, y: number) => ({ left: x * 100 + '%', top: y * 100 + '%' });
-const syntax = /("(?:[^"]*)"|\b(?:fun|const|for|in|val)\b|\b\w+(?=\())/g;
+const wallNotes = ['agent.run()', 'bug.fix()', 'code.review()', 'build.success()'];
 
 export function OfficeBoard({ office, game, clock, send }: {
   office: Office; game: Game; clock: Clock; send?: Send;
 }) {
   const nodes = useRef(new Map<string, HTMLElement>());
+  const board = useRef<HTMLDivElement>(null);
   const mascot = useRef<HTMLDivElement>(null);
-  const lines: NonNullable<Game['lines']> = [];
+  const hitBugs = useRef(new Set<string>());
   const inspecting = office.effect?.type === 'inspection';
   useEffect(() => {
     let frame = 0;
     function draw() {
+      const bounds = board.current?.getBoundingClientRect();
+      if (!bounds) return;
+      const place = (node: HTMLElement, x: number, y: number) => {
+        node.style.transform = `translate3d(${x * bounds.width}px, ${y * bounds.height}px, 0) translate(-50%, -50%)`;
+      };
       const motion = motionAt(game, clock.now());
       const target = office.effect?.type === 'air_agent' && office.effect.ends_at > motion
         ? office.bugs.find(bug => bug.points && bug.expires_at > motion) : undefined;
@@ -44,35 +50,31 @@ export function OfficeBoard({ office, game, clock, send }: {
         const point = target ? bugPosition(target, motion) : {
           x: .5 + .27 * Math.sin(motion / 1950), y: .84 + .03 * Math.sin(motion / 550),
         };
-        mascot.current.style.left = point.x * 100 + '%';
-        mascot.current.style.top = point.y * 100 + '%';
+        place(mascot.current, point.x, point.y);
       }
       for (const bug of office.bugs) {
         const node = nodes.current.get(bug.id);
         if (!node) continue;
         const { x, y } = bugPosition(bug, motion);
-        node.style.left = x * 100 + '%';
-        node.style.top = y * 100 + '%';
+        place(node, x, y);
         node.hidden = motion >= bug.expires_at;
       }
       if (game.phase === 'PLAYING' || game.phase === 'FINAL_RUSH') frame = requestAnimationFrame(draw);
     }
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [office, game, clock, lines]);
+  }, [office, game, clock]);
 
   const recent = office.feedback[office.feedback.length - 1];
   const pickup = office.pickup;
   const pickupIcon = pickup?.type === 'air_agent' ? <Mascot /> : pickup && boosts[pickup.type].icon;
-  return <div className={'office-board' + (send ? ' playable' : '') +
+  const notes = wallNotes;
+  return <div ref={board} className={'office-board' + (send ? ' playable' : '') +
     (office.effect ? ' effect-' + office.effect.type : '')}>
     <Furniture />
-    {lines.map(line => <div key={line.id} data-line-id={line.id}
-      className={'code-line' + (office.feedback.some(hit => hit.line_id === line.id) ? ' code-hit' : '')}
-      style={{ ...anchored(line.x, line.y), width: line.width * 100 + '%', height: line.height * 100 + '%' }}>
-      <span className="code-gutter">›</span><code>{line.text.split(syntax).map((part, i) =>
-        i % 2 ? <em className={part.startsWith('"') ? 'string' : 'token'} key={i}>{part}</em> : part)}</code>
-    </div>)}
+    <div className="office-wall-notes" aria-hidden="true" style={{ '--office-color': office.color } as CSSProperties}>
+      {notes.map(line => <span key={line}>{line}</span>)}
+    </div>
     <div ref={mascot} className={'mascot-position' + (recent ? ' celebrating' : '')}>
       <Mascot key={recent?.id} avatar={office.avatar} />
     </div>
@@ -82,13 +84,20 @@ export function OfficeBoard({ office, game, clock, send }: {
         else nodes.current.delete(bug.id);
       };
       const className = 'office-bug ' + bug.type + (inspecting && bug.points >= 3 ? ' inspected' : '');
-      const style = { ...anchored(bug.x, bug.y), '--bug-size': bug.size + 'px' } as CSSProperties;
-      const hit = () => send?.('bug:hit', { bugId: bug.id });
-      const features = <><span className="bug-antenna" /><span className="bug-face"><i /><i /></span>
-        <small className="bug-points">+{bug.points}</small></>;
+      const style = { '--bug-size': Math.max(44, bug.size) + 'px' } as CSSProperties;
+      const hit = (event?: PointerEvent<HTMLButtonElement>) => {
+        if (hitBugs.current.has(bug.id)) return;
+        hitBugs.current.add(bug.id);
+        const button = event?.currentTarget;
+        button?.classList.add('popping');
+        if (button) window.setTimeout(() => button.classList.remove('popping'), 220);
+        send?.('bug:hit', { bugId: bug.id });
+      };
+      const features = <><img className="bug-sprite" src={bugImage} alt="" draggable={false} />
+        <small className="bug-points">{bug.type === 'sabotage' ? 'DISTRACTOR' : `+${bug.points}`}</small></>;
       return send ? <button key={bug.id} ref={ref} type="button" className={className} style={style}
-        data-bug-id={bug.id} aria-label={'Fix ' + bug.type + ' bug'}
-        onPointerDown={event => { if (event.button === 0) hit(); }}
+        data-bug-id={bug.id} aria-label={bug.type === 'sabotage' ? 'Distractor bug, zero points' : `Fix ${bug.type} bug for ${bug.points} points`}
+        onPointerDown={event => { if (event.button === 0) hit(event); }}
         onClick={event => { if (event.detail === 0) hit(); }}>{features}</button> :
         <span key={bug.id} ref={ref} className={className} style={style} data-bug-id={bug.id} aria-hidden="true">{features}</span>;
     })}

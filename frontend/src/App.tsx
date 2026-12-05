@@ -4,6 +4,8 @@ import { io } from 'socket.io-client';
 import { AdminGame, Avatar, DisplayGame, MobileGame } from './game/GameViews';
 import { makeClock, type Send, type Session, type Snapshot } from './game/state';
 import { AVATARS, AVATAR_IDS } from './game/identity';
+import jetbrainsLogo from './images/jetbrains.png';
+import islandMap from './images/lockedmapa.png';
 
 const API = import.meta.env.VITE_API_URL || (location.protocol + '//' + location.hostname + ':8000');
 const view = location.pathname === '/join' ? 'player' : location.pathname === '/admin' ? 'admin' : 'display';
@@ -23,7 +25,7 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [url, setUrl] = useState('');
   const [nick, setNick] = useState('');
-  const [avatar, setAvatar] = useState('blue');
+  const [avatar, setAvatar] = useState('');
   const [token, setToken] = useState(() => load(sessionStorage, 'quest-admin'));
   const [err, setErr] = useState('');
   const [joining, setJoining] = useState(false);
@@ -40,8 +42,8 @@ export default function App() {
   const me = session?.players.find(player => player.id === playerId);
   const reservedAvatars = new Set((session?.players || [])
     .filter(player => player.id !== (playerId || identity.current)).map(player => player.avatar));
-  const selectedAvatar = reservedAvatars.has(avatar)
-    ? AVATAR_IDS.find(color => !reservedAvatars.has(color)) || avatar : avatar;
+  const selectedAvatar = AVATAR_IDS.includes(avatar as (typeof AVATAR_IDS)[number]) && !reservedAvatars.has(avatar)
+    ? avatar : '';
 
   function subscribe() {
     if (socket.current?.connected) {
@@ -156,8 +158,10 @@ export default function App() {
       });
   };
 
-  if (view === 'player') return <main className={'mobile' + (game && me ? ' game-shell' : ' join-page')}>
+  if (view === 'player') return <main className={'mobile' + (game && me ? ' game-shell' : ' join-page') +
+    (game && me && game.phase !== 'FINISHED' && game.phase !== 'INTERRUPTED' ? ' active-game' : '')}>
     <Brand />
+    {!game && session?.status === 'WAITING' && <IslandIntro compact />}
     <section className="card join-card">
       {!game && <ConnectionNotice online={online} unavailable={serverUnavailable} onRetry={retryConnection} />}
       {game && me ? <MobileGame game={game} playerId={me.id} clock={clock} send={send} /> :
@@ -167,10 +171,10 @@ export default function App() {
           <p className="muted">{session?.players.length} / {session?.max_players} players in lobby</p>
         </> : session?.status === 'WAITING' ? <>
           <p className="entry-kicker">PLAYER ENTRY</p><h1>Enter the office</h1>
-          <p className="join-intro">Your mission: hunt bugs. Boost your score. Help Junie.</p>
+          <p className="join-intro">Hunt bugs. Help Junie.</p>
           <form onSubmit={join}>
             <label>Nickname<input autoFocus required maxLength={24} value={nick} onChange={e => setNick(e.target.value)} placeholder="Your name" /></label>
-            <p className="picker-label">Choose your Codee <span>One of six player identities</span></p>
+            <p className="picker-label">Choose your Codee</p>
             <div className="avatar-picker" role="group" aria-label="Choose your Codee">
               {AVATAR_IDS.map(color => {
                 const taken = reservedAvatars.has(color);
@@ -185,7 +189,7 @@ export default function App() {
               })}
             </div>
             {reservedAvatars.size >= AVATAR_IDS.length && <p className="muted">All six Codees are in use. Ask the organizer to open another lobby.</p>}
-            <button className="primary" type="submit" disabled={joining || !online || reservedAvatars.size >= AVATAR_IDS.length}>
+            <button className="primary" type="submit" disabled={joining || !online || !selectedAvatar || reservedAvatars.size >= AVATAR_IDS.length}>
               {joining ? 'JOINING…' : 'ENTER THE OFFICE'}
             </button>
           </form>
@@ -206,7 +210,7 @@ export default function App() {
         setToken(event.target.value);
         adminToken.current = event.target.value;
       }} onBlur={subscribe} placeholder="Enter token" /></label>
-      <div className="stats"><strong>{session?.players.length || 0}<small> / {session?.max_players || 12} players</small></strong>
+      <div className="stats"><strong>{session?.players.length || 0}<small> / {session?.max_players || 6} players</small></strong>
         {session && <span>Session ID <code>{session.id.slice(0, 8)}</code></span>}</div>
       <div className="actions">
         <button disabled={!online || session?.status !== 'WAITING' || !session.players.length} onClick={() => organizer('start')}>START GAME</button>
@@ -226,17 +230,15 @@ export default function App() {
         <div className="entry-copy">
           <p className="entry-kicker">JETBRAINS MULTIPLAYER ARCADE</p>
           <h1>Air Office <span>Rush</span></h1>
-          <p className="mission-line">Your mission: hunt bugs. Boost your score. Help Junie.</p>
-          <p className="entry-welcome">Welcome to the office. Team up, sharpen your instincts, and get ready to debug at speed.</p>
+          <p className="mission-line">Hunt bugs. Help Junie.</p>
           <ConnectionNotice online={online} unavailable={serverUnavailable} onRetry={retryConnection} />
-          <a className="primary entry-action" href={url || '/join'}>Enter Office <span aria-hidden="true">→</span></a>
+          <a className="primary entry-action" href={url || '/join'}>Join the game <span aria-hidden="true">→</span></a>
         </div>
         <div className="entry-qr-panel">
           <p className="entry-kicker">PLAYER ENTRY</p>
           <h2>Scan to join the lobby</h2>
-          <div className="qr">{url ? <QRCodeSVG value={url} size={220} level="H" marginSize={4} /> : <span>Loading connection details…</span>}
-            {url && <small>{url}</small>}</div>
-          <p className="entry-qr-hint">Use your phone camera to enter the office.</p>
+          <div className="qr">{url ? <QRCodeSVG value={url} size={220} level="H" marginSize={4} /> : <span>Loading…</span>}</div>
+          <p className="entry-qr-hint">Scan with your phone to join.</p>
         </div>
       </section>
       <PlayerList session={session} />
@@ -246,9 +248,22 @@ export default function App() {
   </main>;
 }
 
+function IslandIntro({ compact = false }: { compact?: boolean }) {
+  return <section className={'island-intro' + (compact ? ' compact' : '')} aria-labelledby="island-title">
+    <div className="island-copy">
+      <p className="entry-kicker">YOUR ADVENTURE BEGINS</p>
+      <h2 id="island-title">WELCOME TO THE JETBRAINS AIR ISLAND</h2>
+      <p>Your journey starts here! Explore the world of JetBrains Air, discover how AI coding agents can work alongside developers, and get ready to hunt bugs.</p>
+      <strong>THIS IS JUST THE BEGINNING</strong>
+      <p>Your adventure starts on the first island. More islands are waiting to be discovered as your journey continues!</p>
+    </div>
+    <figure className="island-map-frame"><img src={islandMap} alt="Pixel-art map of the JetBrains Air island world, showing the starting island and unexplored islands" /></figure>
+  </section>;
+}
+
 function Brand() {
-  return <div className="brand"><span className="mark">JB</span>
-    <span className="brand-copy"><strong>AIR OFFICE RUSH</strong><small>JETBRAINS MULTIPLAYER ARCADE</small></span></div>;
+  return <div className="brand"><img className="brand-logo" src={jetbrainsLogo} alt="JetBrains" />
+    <span className="brand-copy"><strong>AIR OFFICE RUSH</strong><small>JETBRAINS ARCADE</small></span></div>;
 }
 function Status({ value }: { value?: string }) {
   return <span className={'status ' + (value || 'WAITING')}>{value || 'CONNECTING'}</span>;
@@ -258,9 +273,8 @@ function ConnectionNotice({ online, unavailable, onRetry }: {
 }) {
   return <div className={'connection-notice' + (online ? ' connected' : unavailable ? ' unavailable' : '')} role="status" aria-live="polite">
     <span className="connection-dot" />
-    <div><strong>{online ? 'SERVER CONNECTED' : unavailable ? 'SERVER UNAVAILABLE' : 'CONNECTING TO SERVER'}</strong>
-      <small>{online ? 'Ready to join' : unavailable ? 'Check the connection and retry' : 'Establishing a secure game connection'}</small>
-      <code>{API}</code></div>
+    <div><strong>{online ? 'GAME CONNECTED' : unavailable ? 'CONNECTION UNAVAILABLE' : 'CONNECTING'}</strong>
+      <small>{online ? 'Ready to play' : unavailable ? 'Check your connection and retry' : 'Getting the game ready'}</small></div>
     {!online && unavailable && <button type="button" className="secondary retry-button" onClick={onRetry}>Retry</button>}
   </div>;
 }

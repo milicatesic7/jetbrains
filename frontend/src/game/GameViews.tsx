@@ -22,7 +22,7 @@ export function OfficeCard({ office, game, clock, time, send }: {
     <header className="office-header">
       <Avatar player={office} />
       <div><strong>{office.nickname}</strong><small>{office.connected ? 'Connected' : 'Disconnected'}</small></div>
-      <div className="office-score"><strong>{office.score} pts</strong>
+      <div className="office-score"><strong key={office.score} className="score-value">{office.score} pts</strong>
         <small>{office.bugs_fixed} fixed · {office.bugs.filter(bug => bug.expires_at > motion).length} active</small></div>
     </header>
     <OfficeBoard office={office} game={game} clock={clock} send={send} />
@@ -60,7 +60,69 @@ function Countdown({ game, time }: { game: Game; time: number }) {
   return <div className="game-countdown" role="status">{count ? Math.min(5, count) : 'GO!'}</div>;
 }
 
-const discovery = 'You debugged the office. Now explore the JetBrains worlds!';
+function QuestionOverlay({ question, time, send }: { question: Game['question']; time: number; send: Send }) {
+  const [displayQuestion, setDisplayQuestion] = useState(question);
+  const [closing, setClosing] = useState(false);
+  const [selected, setSelected] = useState<{ id?: string; number: number; choice: number; changed: boolean } | null>(null);
+
+  useEffect(() => {
+    if (question) {
+      setClosing(false);
+      setDisplayQuestion(current => current && current.id === question.id && current.number === question.number &&
+        current.answered === question.answered && current.selected_choice === question.selected_choice ? current : question);
+      return;
+    }
+    if (!displayQuestion) return;
+    setClosing(true);
+    const timeout = window.setTimeout(() => {
+      setDisplayQuestion(null);
+      setClosing(false);
+    }, 220);
+    return () => window.clearTimeout(timeout);
+  }, [question?.id, question?.number, question?.answered, question?.selected_choice, displayQuestion?.id, displayQuestion?.number]);
+
+  useEffect(() => setSelected(null), [displayQuestion?.id, displayQuestion?.number]);
+
+  if (!displayQuestion) return null;
+  const current = question?.id === displayQuestion.id && question?.number === displayQuestion.number;
+  const localSelection = selected && selected.id === displayQuestion.id && selected.number === displayQuestion.number
+    ? selected : null;
+  const selectedChoice = localSelection?.choice ?? displayQuestion.selected_choice;
+  const locked = !current || time >= displayQuestion.ends_at;
+
+  return <div className={'game-question-overlay' + (closing ? ' closing' : '')} role="dialog" aria-modal="true"
+    aria-labelledby="question-prompt">
+    <section className="game-question">
+      <header className="question-heading">
+        <div><p className="entry-kicker">JETBRAINS QUICK CHALLENGE</p><h2>Question {displayQuestion.number}</h2></div>
+        <strong className="question-clock" role="timer">{seconds(displayQuestion.ends_at, time)}s</strong>
+      </header>
+      <h3 id="question-prompt">{displayQuestion.prompt}</h3>
+      <div className="game-controls question-options">
+        {displayQuestion.options?.map((option, choice) => {
+          const isSelected = selectedChoice === choice;
+          return <button type="button" key={option} data-choice={choice} aria-pressed={isSelected}
+            className={isSelected ? 'selected' : ''}
+            disabled={locked}
+            onClick={() => {
+              if (!displayQuestion.id) return;
+              setSelected({ id: displayQuestion.id, number: displayQuestion.number, choice,
+                changed: selectedChoice !== undefined && selectedChoice !== choice });
+              send('question:answer', { questionId: displayQuestion.id, choice });
+            }}>
+            <b>{String.fromCharCode(65 + choice)}</b><span>{option}</span>
+          </button>;
+        })}
+      </div>
+      <p className="answer-locked" role="status" aria-live="polite">{locked
+        ? 'Question expired - answer locked'
+        : selectedChoice === undefined ? 'Choose an answer before time runs out'
+          : localSelection?.changed ? 'Answer changed - you can still switch before time runs out'
+            : 'Answer selected - you can still change it'}
+      </p>
+    </section>
+  </div>;
+}
 
 function Podium({ rows }: { rows: Rank[] }) {
   const winners = [rows[1], rows[0], rows[2]];
@@ -95,7 +157,6 @@ export function GameResults({ game, playerId }: { game: Game; playerId?: string 
           <Podium rows={game.leaderboard} /></>)}
       {!game.solo && <Leaderboard rows={game.leaderboard} final />}
     </>}
-    <p>{discovery}</p>
   </>;
 }
 
@@ -114,25 +175,14 @@ export function MobileGame({ game, playerId, clock, send }: {
   const q = game.question;
   const rush = time >= (game.final_rush_at ?? Infinity);
   return <>
-    <p className="how-to-play">Tap the bugs in your office. Quick IDE questions are worth 5 bonus points.</p>
-    <header className={'game-heading' + (game.ends_at - time <= 10_000 ? ' urgent' : '')}><h1>{rush ? 'FINAL RUSH' : 'Air Office Rush'}</h1>
+    <header className={'game-heading' + (game.ends_at - time <= 10_000 ? ' urgent' : '')}><h1 className={rush ? 'final-rush' : ''}>{rush ? 'FINAL RUSH' : 'Air Office Rush'}</h1>
       {time < game.starts_at + 750 && <strong className="go-signal" role="status">GO!</strong>}
       <strong>{formatTime(seconds(game.ends_at, time))}</strong></header>
-    {q && <section className="game-question">
-      <div className="question-heading"><h2>JetBrains IDE · Question {q.number}</h2><strong className="question-clock">{seconds(q.ends_at, time)}s</strong></div>
-      {q.answered ? <p className="answer-locked">Answer locked in ✓</p> : <>
-        <h3>{q.prompt}</h3>
-        <div className="game-controls">{q.options?.map((option, choice) =>
-          <button type="button" key={option} disabled={time >= q.ends_at}
-            onClick={() => q.id && send('question:answer', { questionId: q.id, choice })}>
-            <b>{String.fromCharCode(65 + choice)}</b><span>{option}</span></button>)}</div>
-      </>}
-    </section>}
+    <QuestionOverlay question={q} time={time} send={send} />
     <OfficeCard office={office} game={game} time={time} clock={clock} send={playing ? send : undefined} />
     {playing && office.tokens > 0 && <section className="game-ability">
-      <strong>Air Agent ready · {office.tokens}</strong>
-      <p>Send Junie to fix up to 3 bugs automatically.</p>
-      <div className="game-controls"><button disabled={!!office.effect} onClick={() => send('agent:activate')}>Activate Air Agent</button></div>
+      <strong>Air Agent · {office.tokens}</strong>
+      <div className="game-controls"><button disabled={!!office.effect} onClick={() => send('agent:activate')}>Send Junie</button></div>
     </section>}
     <Leaderboard rows={game.leaderboard} />
   </>;
@@ -150,7 +200,7 @@ export function DisplayGame({ game, clock }: { game: Game; clock: Clock }) {
   return <>
     <header className={'game-heading building-heading' + (game.ends_at - time <= 10_000 ? ' urgent' : '')}>
       <div><h1>JetBrains Air Office Rush</h1>
-        <small>{game.leaderboard.filter(player => player.connected).length} active · {rush ? 'FINAL RUSH' : game.question ? 'KNOWLEDGE ROUND' : 'DEBUGGING'}</small></div>
+        <small>{game.leaderboard.filter(player => player.connected).length} active · {rush ? 'FINAL RUSH' : game.question ? 'IDE QUESTION' : 'BUG HUNT'}</small></div>
       <div className="broadcast-event" aria-live="polite">
         {time < game.starts_at + 750 ? 'GO!' : game.question ? <div className="display-question">
           <small>JETBRAINS IDE QUESTION {game.question.number} · {game.question.answered_count ?? 0} answered</small>

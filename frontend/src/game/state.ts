@@ -5,7 +5,6 @@ export type Session = {
 export type Rank = Player & {
   color: string; rank: number; score: number; bugs_fixed: number;
   correct_answers: number; sabotages_used: number; boosts_used: number;
-  code_hits?: number;
 };
 export type Bug = {
   id: string; type: 'normal' | 'fast' | 'golden' | 'glitch' | 'sabotage';
@@ -13,10 +12,6 @@ export type Bug = {
   spawned_at: number; expires_at: number;
   size: number; wobble: number; frequency: number; points: number;
   freeze_from?: number; freeze_until?: number; paused_ms?: number;
-};
-export type CodeLine = {
-  id: string; x: number; y: number; width: number; height: number;
-  text: string; spawned_at: number; expires_at: number;
 };
 export type BoostType = 'breakpoint' | 'quick_fix' | 'inspection' | 'air_agent';
 export const boosts = {
@@ -31,11 +26,11 @@ export type Office = Player & {
   pickup: { id: string; type: BoostType; x: number; y: number; expires_at: number } | null;
   effect: { type: BoostType; ends_at: number } | null;
   feedback: { id: string; type: Bug['type']; x: number; y: number; at: number;
-    points: number; line_id: string | null; automatic: boolean }[];
+    points: number; automatic: boolean }[];
 };
 export type Question = {
   number: number; ends_at: number; answered_count?: number;
-  id?: string; fact?: string; prompt?: string; options?: string[]; answered?: boolean;
+  id?: string; prompt?: string; options?: string[]; answered?: boolean; selected_choice?: number;
 };
 export type Game = {
   session_id: string; phase: 'COUNTDOWN' | 'PLAYING' | 'QUESTION' | 'FINAL_RUSH' | 'FINISHED' | 'INTERRUPTED';
@@ -44,7 +39,7 @@ export type Game = {
   offices: Office[]; leaderboard: Rank[]; personal_best?: number;
   notice: { attacker: string; target: string; ends_at: number } | null;
   server_now: number;
-  question_starts?: number[]; final_rush_at?: number; lines?: CodeLine[];
+  question_starts?: number[]; final_rush_at?: number;
 };
 export type Snapshot = {
   server_now: number; session: Session; game: Omit<Game, 'server_now'> | null;

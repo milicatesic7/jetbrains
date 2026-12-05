@@ -10,7 +10,7 @@ export const AVATARS = {
   green: { image: green, color: '#00C875', name: 'Green Codee' },
   orange: { image: orange, color: '#FF7900', name: 'Orange Codee' },
   pink: { image: pink, color: '#F20B59', name: 'Pink Codee' },
-  purple: { image: purple, color: '#A56EFF', name: 'Purple Codee' },
+  purple: { image: purple, color: '#8B35F5', name: 'Purple Codee' },
   yellow: { image: yellow, color: '#E6F000', name: 'Yellow Codee' },
 } as const;
 

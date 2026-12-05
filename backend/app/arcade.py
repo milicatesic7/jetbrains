@@ -1,10 +1,10 @@
 """Tuning and geometry shared by round mechanics and their client rendering."""
 from math import sin
 
-DURATION = 60_000
-QUESTION_TIMES = (15_000, 30_000, 45_000)
-QUESTION_WINDOW = 10_000
-FINAL_RUSH = 55_000
+DURATION = 50_000
+QUESTION_TIMES = (12_000, 24_000, 36_000)
+QUESTION_WINDOW = 7_000
+FINAL_RUSH = 43_000
 SPAWN_INTERVAL = (800, 590, 365)
 BUG_CAP = (5, 8, 12)
 SPEED_SCALE = (1, 1.20, 1.42)
@@ -17,16 +17,10 @@ BUG_RULES = {
     "sabotage": (0, 5000, .32, 51, .035),
 }
 BUG_WEIGHTS = ((72, 17, 4, 7), (53, 26, 7, 14), (39, 28, 12, 21))
-CODE_INTERVAL = (3400, 2600, 1850)
-CODE_LIFETIME = 3800
 BOOST_INTERVAL = (15_000, 17_000)
 BOOST_LIFETIME = 5700
 BOOST_DURATION = {"breakpoint": 3000, "quick_fix": 1200, "inspection": 5000, "air_agent": 5000}
 AGENT_STEP = 1250
-CODE = (
-    'print("Hello, world!")', 'fun main() {', 'const bug = findBug();',
-    'for bug in bugs:', 'debug.start();', 'val air = launchAgent()',
-)
 
 
 def position(bug, motion):
@@ -46,9 +40,4 @@ def position(bug, motion):
     )
 
 
-def line_at(lines, x, y, motion):
-    return next((line for line in lines
-                 if line["spawned_at"] <= motion < line["expires_at"]
-                 and line["x"] <= x <= line["x"] + line["width"]
-                 and line["y"] <= y <= line["y"] + line["height"]), None)
 
