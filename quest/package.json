@@ -1,0 +1,21 @@
+{
+  "name": "jetbrains-quest",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5174",
+    "build": "vite build && npm --prefix games/pycharm run build && npm --prefix games/webstorm run build",
+    "start": "vite preview --host 0.0.0.0 --port 5174 --strictPort",
+    "server:pycharm": "node games/pycharm/server/index.js",
+    "server:webstorm": "node games/webstorm/server/index.js",
+    "test": "node --test src/*.test.js && npm --prefix games/pycharm test && npm --prefix games/webstorm test"
+  },
+  "dependencies": {
+    "qrcode.react": "^4.2.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "socket.io-client": "^4.8.1",
+    "vite": "^6.3.5"
+  }
+}
+

@@ -1,0 +1,160 @@
+/* Color, type, and surface values from Air Office Rush game.css and arcade.css. */
+:root {
+  --air-type:Inter,system-ui,sans-serif;
+  --air-mono:ui-monospace,Consolas,monospace;
+  --air-text:#f4f5ff;
+  --air-muted:#c1c7dc;
+  --air-dark:#171321;
+  --air-top:#342347;
+  --air-panel:#322439;
+  --air-hud:#433150;
+  --air-line:#765989;
+  --air-rim:#ad83bf;
+  --air-lilac:#e7d3ff;
+  --air-purple:#c086ff;
+  --air-blue:#58aaff;
+  --air-coral:#f04b36;
+  --air-gold:#ffd277;
+  --air-green:#bcf6a4;
+  --air-pink:#fa659c;
+  --air-ink:#24192f;
+  --air-board:#29203d;
+  --air-radius:12px;
+  --air-shadow:0 6px 0 var(--air-ink);
+  --air-sky:radial-gradient(ellipse at top,#342347,#171321 68%);
+}
+html { min-height:100%; }
+body { margin:0; }
+.quest-shell,.quest-game { min-height:100svh; color:var(--air-text); font-family:var(--air-type); background:var(--air-sky); }
+.quest-shell *, .quest-game * { box-sizing:border-box; }
+.quest-shell {
+  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(30px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+}
+.quest-world {
+  background:
+    radial-gradient(ellipse 12px 2px at 24px 39px,#dbbaff55 65%,transparent 80%) 0 0 / 112px 93px,
+    radial-gradient(ellipse 92% 65% at 50% 22%,#35457e 10%,#29203d 78%,var(--air-dark));
+}
+.quest-shell h1,.quest-shell h2,.quest-snake h1 { line-height:1.08; letter-spacing:-.045em; }
+.quest-shell p,.quest-snake p { line-height:1.5; }
+.quest-button {
+  display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:9px 14px;
+  border:1px solid transparent; border-radius:10px; background:var(--air-coral); color:var(--air-dark);
+  font:800 .89rem/1.15 var(--air-type); cursor:pointer; touch-action:manipulation; text-align:center;
+}
+.quest-button:active { transform:translateY(1px); }
+.quest-button:disabled { opacity:.55; cursor:default; }
+.quest-secondary { background:var(--air-hud); color:var(--air-text); border-color:var(--air-line); }
+.quest-shell :focus-visible,.quest-game :focus-visible { outline:2px solid var(--air-gold); outline-offset:3px; }
+.map-header,.quest-panel,.quest-notice,.island-tip {
+  border:2px solid var(--air-line); border-top:4px solid var(--accent,var(--air-rim));
+  border-radius:18px 18px 10px 10px; background:var(--air-panel); box-shadow:var(--air-shadow);
+}
+.map-header {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap;
+  gap:12px; padding:12px; max-width:720px; margin:0 auto;
+}
+.quest-brand,.qr-brand { display:flex; align-items:center; gap:9px; font-weight:850; }
+.quest-brand h1 { font-size:clamp(1.05rem,4.6vw,1.48rem); margin:0; }
+.brand-jb {
+  display:inline-grid; place-items:center; min-width:32px; height:32px;
+  border-radius:8px; background:var(--air-coral); color:var(--air-dark); font-size:.8rem;
+  font-weight:900; letter-spacing:-.05em;
+}
+.map-header > .quest-button { font-size:.76rem; padding-inline:8px; }
+.quest-meter { width:100%; display:grid; gap:5px; color:var(--air-muted); font:700 .78rem var(--air-mono); }
+.quest-meter progress { width:100%; height:9px; appearance:none; border:0; border-radius:8px; overflow:hidden; background:var(--air-ink); }
+.quest-meter progress::-webkit-progress-bar { background:var(--air-ink); }
+.quest-meter progress::-webkit-progress-value { background:linear-gradient(90deg,var(--air-purple),var(--air-gold)); }
+.quest-meter progress::-moz-progress-bar { background:var(--air-purple); }
+.quest-notice,.island-tip { max-width:720px; margin:14px auto 0; padding:10px 13px; }
+.quest-notice p,.island-tip { margin-bottom:0; }
+.island-map { position:relative; max-width:690px; margin:14px auto 0; display:grid; gap:20px; }
+.map-stop { position:relative; width:88%; max-width:495px; }
+.map-stop:nth-of-type(even) { justify-self:end; }
+.stop-air { --accent:var(--air-coral); }
+.stop-pycharm,.island-pycharm,.snake-game { --accent:var(--air-green); }
+.stop-webstorm,.island-webstorm,.layout-game { --accent:var(--air-purple); }
+.stop-future { --accent:var(--air-gold); }
+.island-button { display:block; width:100%; border:0; border-radius:12px; background:none; padding:0; color:inherit; font:inherit; cursor:pointer; touch-action:manipulation; }
+.island-image { position:relative; display:block; min-width:0; }
+.island-image > img:first-child { display:block; width:100%; height:auto; }
+.island-locked > img:first-child { filter:brightness(.72) saturate(.80); }
+.island-image .island-lock {
+  position:absolute; width:23%; height:auto; left:50%; top:53%; transform:translate(-50%,-50%);
+  image-rendering:pixelated; filter:drop-shadow(0 3px 6px #24192f);
+}
+.map-landmark { position:absolute; right:2%; top:19%; width:clamp(44px,13vw,85px); height:auto; }
+.island-label {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 8px;
+  padding:8px 10px; min-height:42px; margin:-3px 5px 0; position:relative;
+  background:var(--air-panel); border:1px solid var(--air-line); border-left:4px solid var(--accent);
+  box-shadow:0 4px 0 var(--air-ink); border-radius:8px; text-align:left; font-size:.92rem;
+}
+.flag { padding:4px 7px; border-radius:999px; background:var(--air-ink); font:700 .65rem var(--air-mono); text-transform:uppercase; color:var(--air-lilac); }
+.flag-available,.flag-completed { color:var(--air-green); }
+.flag-locked,.flag-coming_soon { color:var(--air-gold); }
+.island-tip { margin:10px 5px 0; font-size:.88rem; }
+.quest-panel {
+  width:min(100%,540px); margin:clamp(4px,3svh,32px) auto 0; padding:clamp(16px,5vw,30px);
+  text-align:center;
+}
+.quest-panel h1 { font-size:clamp(1.65rem,6vw,2.55rem); margin:12px 0; }
+.quest-panel p { margin:10px 0; color:var(--air-muted); }
+.quest-panel > .island-image { width:min(95%,340px); margin:auto; }
+.quest-actions { display:flex; flex-wrap:wrap; justify-content:center; gap:9px; margin-top:18px; }
+.completed-art { display:flex; justify-content:center; align-items:center; gap:4px; }
+.completed-art .island-image { flex:0 1 112px; }
+.completed-art .island-image:only-child { flex-basis:290px; }
+.completion-check { display:inline-grid; place-items:center; background:var(--air-board); border:1px solid var(--air-line); border-radius:50%; width:46px; height:46px; color:var(--air-green); font-size:1.6rem; }
+.race-results { padding-inline-start:26px; text-align:left; line-height:1.6; }
+.passport { outline:1px dashed var(--air-line); outline-offset:-8px; }
+.passport .passport-reference { font:700 .84rem var(--air-mono); color:var(--air-gold); }
+.passport ul { list-style:none; padding:0; margin:16px 0; text-align:left; display:grid; gap:6px; }
+.passport li { display:flex; align-items:center; gap:12px; padding:7px; border-radius:8px; background:var(--air-board); border:1px solid var(--air-line); }
+.passport li .island-image { flex:0 0 76px; }
+.passport li small { display:block; color:var(--air-green); margin-top:4px; }
+.passport h2 { font-size:1.25rem; }
+.quest-qr { width:min(100%,970px); }
+.qr-brand { justify-content:center; }
+.qr-story > img { display:none; width:100%; border:1px solid var(--air-line); border-radius:var(--air-radius); }
+.qr-controls { display:grid; justify-items:center; min-width:0; }
+.qr-frame-box {
+  display:grid; place-items:center; width:min(100%,384px); margin:12px auto 10px; background:white;
+  border-radius:10px; box-shadow:0 5px 0 var(--air-ink); overflow:hidden;
+}
+.qr-frame-box svg { display:block; width:100%; height:auto; }
+.qr-placeholder { width:min(100%,384px); padding:12px; margin:12px 0; background:var(--air-board); border:1px solid var(--air-line); border-radius:var(--air-radius); }
+.qr-placeholder p,.qr-controls [role="alert"] { color:var(--air-gold); }
+.qr-controls label { display:block; font-weight:750; font-size:.84rem; margin:10px 0 5px; }
+.qr-controls input {
+  width:100%; max-width:384px; min-height:44px; padding:8px 10px; border:1px solid var(--air-line);
+  border-radius:8px; font: .81rem var(--air-mono); background:var(--air-dark); color:var(--air-text);
+}
+.qr-configuration { width:min(100%,384px); }
+.qr-copy-status { font-size:.84rem; }
+@media (min-width:760px) {
+  .quest-qr { display:grid; grid-template-columns:1fr minmax(0,384px); align-items:center; gap:28px; text-align:left; }
+  .qr-brand { justify-content:flex-start; }
+  .qr-story > img { display:block; margin-top:20px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .stop-pycharm:has(.flag-available) .island-image,.stop-webstorm:has(.flag-available) .island-image { animation:island-light 3.5s ease-in-out infinite alternate; }
+  .completion-check { animation:score-pop .45s ease-out both; }
+}
+@keyframes island-light { from { filter:drop-shadow(0 0 0 transparent); } to { filter:drop-shadow(0 0 10px color-mix(in srgb,var(--accent),transparent 42%)); } }
+@keyframes score-pop { 0% { opacity:0; transform:scale(.65); } 70% { transform:scale(1.1); } 100% { opacity:1; transform:scale(1); } }
+@media print {
+  .quest-qr-shell,.quest-qr { background:white; color:black; border:0; box-shadow:none; }
+  .quest-qr { display:block; text-align:center; margin:0 auto; }
+  .quest-qr .qr-brand { justify-content:center; }
+  .quest-qr p { color:black; }
+  .qr-story > img,.qr-actions,.qr-configuration,.qr-copy-status,.qr-placeholder { display:none; }
+  .qr-frame-box { box-shadow:none; }
+  .qr-controls input { background:white; color:black; border:0; text-align:center; }
+}
+
+
+#quest-override { font-size:1rem; }
+.snake-blue-result { color:#8dc5f4; }
+.snake-yellow-result { color:#ffd343; }

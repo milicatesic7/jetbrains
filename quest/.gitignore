@@ -1,0 +1,6 @@
+node_modules/
+dist/
+games/pycharm/public/
+games/*/data/
+.env*
+!.env.example
