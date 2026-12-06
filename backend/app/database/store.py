@@ -6,7 +6,8 @@ from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 
 from ..config import DB_PATH, MAX_PLAYERS
-from ..game import COUNTDOWN
+from ..arcade import DURATION
+from ..avatars import AVATAR_IDS
 
 lock = threading.RLock()
 
@@ -19,10 +20,13 @@ def iso(milliseconds=None):
 
 @contextmanager
 def transaction():
-    with lock, closing(sqlite3.connect(DB_PATH, timeout=10)) as connection:
-        connection.row_factory = sqlite3.Row
-        with connection:
-            yield connection
+    try:
+        with lock, closing(sqlite3.connect(DB_PATH, timeout=10)) as connection:
+            connection.row_factory = sqlite3.Row
+            with connection:
+                yield connection
+    except sqlite3.IntegrityError as exc:
+        raise ValueError("That Codee is already in use. Choose another avatar.") from exc
 
 
 def current(connection):
@@ -45,23 +49,24 @@ def init():
         )""")
         if not current(c):
             c.execute("INSERT INTO session VALUES(?, 'WAITING', ?, NULL, NULL, ?)",
-                      (str(uuid.uuid4()), capacity(), COUNTDOWN // 1000))
+                      (str(uuid.uuid4()), capacity(), DURATION // 1000))
         c.execute("UPDATE session SET status='INTERRUPTED' WHERE status='IN_PROGRESS'")
         c.execute("UPDATE office_rounds SET status='INTERRUPTED' WHERE status='IN_PROGRESS'")
         c.execute("UPDATE players SET connected=0")
+        c.execute("CREATE UNIQUE INDEX IF NOT EXISTS active_avatar_claim ON players(session_id, avatar) WHERE connected=1")
         c.execute("UPDATE session SET duration=?, max_players=? WHERE status='WAITING'",
-                  (COUNTDOWN // 1000, capacity()))
+                  (DURATION // 1000, capacity()))
 
 
 def capacity():
-    return max(1, min(12, MAX_PLAYERS))
+    return max(1, min(6, MAX_PLAYERS))
 
 
 def snapshot():
     with transaction() as c:
         s = current(c)
         rows = c.execute(
-            "SELECT public_id AS id,nickname,avatar,connected FROM players WHERE session_id=? ORDER BY joined_at,id",
+            "SELECT public_id AS id,nickname,avatar,connected FROM players WHERE session_id=? AND connected=1 ORDER BY joined_at,id",
             (s["id"],),
         ).fetchall()
         return {**dict(s), "players": [dict(row, connected=bool(row["connected"])) for row in rows]}
@@ -73,21 +78,32 @@ def join(nickname, avatar, credential=None):
         raise ValueError("Enter a nickname between 1 and 24 characters.")
     if credential and len(credential) > 128:
         raise ValueError("Invalid player identity.")
+    if avatar not in AVATAR_IDS:
+        raise ValueError("Choose one of the six available Codee avatars.")
     with transaction() as c:
         s = current(c)
         credential = credential or uuid.uuid4().hex
         row = c.execute("SELECT session_id FROM players WHERE id=?", (credential,)).fetchone()
         if row and row["session_id"] == s["id"]:
+            existing = c.execute("SELECT avatar FROM players WHERE id=?", (credential,)).fetchone()
+            if existing["avatar"] != avatar:
+                raise ValueError("Your Codee is already reserved for this session.")
+            if c.execute("SELECT 1 FROM players WHERE session_id=? AND avatar=? AND connected=1 AND id<>?",
+                         (s["id"], avatar, credential)).fetchone():
+                raise ValueError("Your Codee was claimed while you were away. Choose an available avatar.")
+            c.execute("UPDATE players SET connected=1 WHERE id=?", (credential,))
             return credential
         if s["status"] != "WAITING":
             raise ValueError("This session is no longer accepting players.")
-        if c.execute("SELECT COUNT(*) FROM players WHERE session_id=?", (s["id"],)).fetchone()[0] >= s["max_players"]:
+        if c.execute("SELECT COUNT(*) FROM players WHERE session_id=? AND connected=1", (s["id"],)).fetchone()[0] >= s["max_players"]:
             raise ValueError("The lobby is full.")
+        if c.execute("SELECT 1 FROM players WHERE session_id=? AND avatar=? AND connected=1", (s["id"], avatar)).fetchone():
+            raise ValueError("That Codee is already in use. Choose another avatar.")
         if row:
-            c.execute("UPDATE players SET session_id=?,nickname=?,avatar=?,connected=0,joined_at=? WHERE id=?",
+            c.execute("UPDATE players SET session_id=?,nickname=?,avatar=?,connected=1,joined_at=? WHERE id=?",
                       (s["id"], nickname, avatar[:24], iso(), credential))
         else:
-            c.execute("INSERT INTO players VALUES(?,?,?,?,0,?,?)",
+            c.execute("INSERT INTO players VALUES(?,?,?,?,1,?,?)",
                       (credential, s["id"], nickname, avatar[:24], iso(), uuid.uuid4().hex))
         return credential
 
@@ -107,7 +123,7 @@ def set_connected(pid, connected):
 def start(game):
     with transaction() as c:
         c.execute("UPDATE session SET status='IN_PROGRESS', started_at=?, ends_at=?, duration=? WHERE id=?",
-                  (iso(game.starts), iso(game.ends), COUNTDOWN // 1000, game.id))
+                  (iso(game.starts), iso(game.ends), DURATION // 1000, game.id))
         c.execute("INSERT INTO office_rounds VALUES(?, 'IN_PROGRESS', ?, ?, ?, NULL, ?)",
                   (game.id, game.solo, game.starts, game.ends, json.dumps(game.leaderboard())))
 
@@ -137,4 +153,4 @@ def solo_best(pid):
 def reset():
     with transaction() as c:
         c.execute("UPDATE session SET id=?,status='WAITING',started_at=NULL,ends_at=NULL,max_players=?,duration=?",
-                  (str(uuid.uuid4()), capacity(), COUNTDOWN // 1000))
+                  (str(uuid.uuid4()), capacity(), DURATION // 1000))
