@@ -522,3 +522,54 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .player { transition: none; }
 }
+.entry-panel::after {
+  background-size: 200% 100%;
+  animation: jetbrains-glow 8s ease-in-out infinite alternate;
+}
+.entry-qr-panel {
+  transition: transform 220ms cubic-bezier(.2,.75,.25,1), border-color 220ms ease, box-shadow 220ms ease;
+}
+.entry-qr-panel:hover {
+  transform: translateY(-3px);
+  border-color: #a99aff55;
+  box-shadow: inset 0 1px #ffffff0b, 0 20px 40px #0003;
+}
+.brand-logo { animation: logo-drift 5s ease-in-out infinite; }
+.connection-dot { transition: background 220ms ease, box-shadow 220ms ease; }
+input, .avatar-choice, .game-question .question-options button {
+  transition-timing-function: cubic-bezier(.2,.75,.25,1);
+}
+@keyframes jetbrains-glow {
+  from { background-position: 0% 50%; opacity: .55; }
+  to { background-position: 100% 50%; opacity: .95; }
+}
+@keyframes logo-drift {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-panel::after, .brand-logo { animation: none; }
+  .entry-qr-panel { transition: none; }
+  .entry-qr-panel:hover { transform: none; }
+}
+.brand-copy small,
+.connection-notice { display: none; }
+.connection-notice.unavailable {
+  display: flex;
+  min-height: 0;
+  margin: 8px 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.connection-notice.unavailable > span,
+.connection-notice.unavailable > div { display: none; }
+.connection-notice.unavailable .retry-button {
+  min-height: 34px;
+  margin: 0;
+  padding: 6px 12px;
+  font-size: .75rem;
+}
+@media (max-width: 650px) {
+  input { font-size: 16px; }
+}

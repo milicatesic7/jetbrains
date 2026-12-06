@@ -228,7 +228,6 @@ export default function App() {
     {game ? <DisplayGame game={game} clock={clock} /> : <>
       <section className="entry-panel">
         <div className="entry-copy">
-          <p className="entry-kicker">JETBRAINS MULTIPLAYER ARCADE</p>
           <h1>Air Office <span>Rush</span></h1>
           <p className="mission-line">Hunt bugs. Help Junie.</p>
           <ConnectionNotice online={online} unavailable={serverUnavailable} onRetry={retryConnection} />
@@ -263,7 +262,7 @@ function IslandIntro({ compact = false }: { compact?: boolean }) {
 
 function Brand() {
   return <div className="brand"><img className="brand-logo" src={jetbrainsLogo} alt="JetBrains" />
-    <span className="brand-copy"><strong>AIR OFFICE RUSH</strong><small>JETBRAINS ARCADE</small></span></div>;
+    <span className="brand-copy"><strong>AIR OFFICE RUSH</strong></span></div>;
 }
 function Status({ value }: { value?: string }) {
   return <span className={'status ' + (value || 'WAITING')}>{value || 'CONNECTING'}</span>;
