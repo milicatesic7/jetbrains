@@ -573,3 +573,24 @@ input, .avatar-choice, .game-question .question-options button {
 @media (max-width: 650px) {
   input { font-size: 16px; }
 }
+
+/* Persistent global adventure audio controls */
+.audio-widget { position: fixed; z-index: 120; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); font-family: inherit; }
+.audio-toggle { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 0 14px; border: 1px solid #907cff; border-radius: 999px; background: linear-gradient(145deg, #383050, #26232f); color: #f4f0ff; box-shadow: 0 8px 28px #0008, 0 0 20px #7b61ff28; font-size: .72rem; font-weight: 800; letter-spacing: .08em; cursor: pointer; }
+.audio-toggle > span:first-child { color: #c9beff; font-size: 1.15rem; }
+.audio-toggle:hover { background: #40375a; }
+.audio-popover { position: absolute; right: 0; bottom: 54px; display: grid; width: min(310px, calc(100vw - 32px)); gap: 13px; padding: 16px; border: 1px solid #51476c; border-radius: 16px; background: #222128f5; box-shadow: 0 16px 48px #000a; backdrop-filter: blur(12px); }
+.audio-title, .audio-switch, .audio-range > span { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.audio-title { padding-bottom: 3px; color: #f5f2ff; font-size: .84rem; }
+.audio-close { width: 30px; height: 30px; border: 0; border-radius: 8px; background: #ffffff10; color: #ddd5ff; font-size: 1.2rem; cursor: pointer; }
+.audio-switch { position: relative; min-height: 34px; color: #eeeaf8; font-size: .8rem; cursor: pointer; }
+.audio-switch input { position: absolute; right: 0; width: 42px; height: 24px; opacity: 0; cursor: pointer; }
+.audio-switch i { position: relative; width: 42px; height: 24px; flex: none; border: 1px solid #514d5b; border-radius: 99px; background: #33313a; transition: background 160ms ease; }
+.audio-switch i::after { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #aaa5b6; content: ''; transition: transform 160ms ease, background 160ms ease; }
+.audio-switch input:checked + i { border-color: #907cff; background: #6650d7; }
+.audio-switch input:checked + i::after { transform: translateX(18px); background: white; }
+.audio-switch input:focus-visible + i { outline: 2px solid var(--cyan); outline-offset: 3px; }
+.audio-range { display: grid; gap: 6px; color: #d6d2df; font-size: .7rem; }
+.audio-range output { color: #b7aaff; font-variant-numeric: tabular-nums; }
+.audio-range input { width: 100%; margin: 0; accent-color: var(--purple); cursor: pointer; }
+@media (max-width: 480px) { .audio-widget { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); } .audio-toggle { min-height: 42px; padding-inline: 12px; } }

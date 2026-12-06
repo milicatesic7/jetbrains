@@ -36,6 +36,29 @@ test('recovers from corrupt storage, enforces order, and preserves results on re
   assert.equal(entries.get('unrelated'), 'keep');
 });
 
+test('unlocks IntelliJ only after WebStorm and records the final result without replacing an existing passport result', async () => {
+  const entries = new Map();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: (key) => entries.get(key),
+    setItem: (key, value) => entries.set(key, value),
+    removeItem: (key) => entries.delete(key),
+  } });
+  const progress = await import('./progress.js?fourth-island');
+  let passport = progress.loadProgress();
+  assert.equal(progress.getIslandState('intellij', passport), 'LOCKED');
+  passport = progress.completeIsland('pycharm', { score: 9 });
+  assert.equal(progress.getIslandState('intellij', passport), 'LOCKED');
+  passport = progress.completeIsland('webstorm', { seconds: 20 });
+  assert.equal(progress.getIslandState('intellij', passport), 'AVAILABLE');
+  passport = progress.completeIsland('intellij', { standings: [{ playerId: 'p1', totalSeconds: 30 }] });
+  assert.equal(progress.getIslandState('intellij', passport), 'COMPLETED');
+  assert.equal(progress.getCompletedCount(passport), 4);
+  assert.equal(passport.results.intellij.standings[0].totalSeconds, 30);
+  const replay = progress.completeIsland('intellij', { standings: [] });
+  assert.equal(replay.results.intellij.standings[0].totalSeconds, 30);
+  assert.deepEqual(replay.completedIslands, ['pycharm', 'webstorm', 'intellij']);
+});
+
 test('keeps progress in memory when browser storage throws', async () => {
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw Error('blocked'); } });
   const progress = await import('./progress.js?blocked');

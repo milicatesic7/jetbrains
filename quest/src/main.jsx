@@ -14,12 +14,13 @@ const islands = {
   air: { name: 'JetBrains Air', summary: 'Your adventure begins at the booth.' },
   pycharm: { name: 'PyCharm Valley', summary: 'Explore the world of Python.', task: 'Guide your snake, collect Python Tokens and complete your adventure.' },
   webstorm: { name: 'WebStorm City', summary: 'Build a website by arranging its components.', task: 'Place each block in its correct position to complete the layout.' },
-  future: { name: 'Uncharted Island', summary: 'More adventures coming soon.' },
+  intellij: { name: 'IntelliJ Kingdom', summary: 'The final challenge: refactor the kingdom together.', task: 'Team up to inspect three boards, match duplicate modules and clear unused code.' },
 };
 const labels = { BOOTH: 'Booth Experience', AVAILABLE: 'Play', LOCKED: 'Locked', COMPLETED: '✓ Completed', COMING_SOON: 'Coming Soon' };
-const requirement = 'Complete PyCharm Valley to unlock WebStorm City.';
+const requirements = { webstorm: 'Complete PyCharm Valley to unlock WebStorm City.', intellij: 'Complete WebStorm City to unlock IntelliJ Kingdom.' };
+const requirement = requirements.webstorm;
 const booth = 'Return to the JetBrains booth to collect your physical stamps and rewards.';
-const asset = (name) => '/art/' + name + '.png';
+const asset = (name) => '/art/' + (name === 'intellij' ? 'future' : name) + '.png';
 const showProgressReset = import.meta.env.VITE_QUEST_ENABLE_RESET === undefined
   ? import.meta.env.DEV : import.meta.env.VITE_QUEST_ENABLE_RESET === 'true';
 
@@ -32,8 +33,8 @@ function IslandImage({ id, locked = false }) {
 
 function Meter({ progress }) {
   const count = getCompletedCount(progress);
-  return <div className="quest-meter"><span>{count}/3 Islands Completed</span>
-    <progress value={count} max="3" aria-label="Islands completed" /></div>;
+  return <div className="quest-meter"><span>{count}/4 Islands Completed</span>
+    <progress value={count} max="4" aria-label="Islands completed" /></div>;
 }
 
 function MapScreen({ progress, notice, navigate }) {
@@ -45,7 +46,7 @@ function MapScreen({ progress, notice, navigate }) {
       <Meter progress={progress} />
     </header>
     {notice && <div className="quest-notice" role="status">{notice}</div>}
-    {getCompletedCount(progress) === 3 && <aside className="quest-notice"><strong>Adventure Complete!</strong><p>Return to the JetBrains booth to collect your stamps and rewards.</p></aside>}
+    {getCompletedCount(progress) === 4 && <aside className="quest-notice"><strong>Adventure Complete!</strong><p>You explored all four islands. Return to the JetBrains booth to celebrate and collect your stamps.</p></aside>}
     <section className="island-map" aria-label="JetBrains islands">
       <img src={asset("star")} className="map-landmark" width="29" height="29" alt="" />
       {Object.entries(islands).map(([id, island]) => {
@@ -57,7 +58,7 @@ function MapScreen({ progress, notice, navigate }) {
             <IslandImage id={id} locked={state === 'LOCKED' || state === 'COMING_SOON'} />
             <span className="island-label"><strong>{island.name}</strong><span className={'flag flag-' + state.toLowerCase()}>{labels[state]}</span></span>
           </button>
-          {selection === id && !canPlay && <p className="island-tip" role="status">{state === 'LOCKED' ? requirement :
+          {selection === id && !canPlay && <p className="island-tip" role="status">{state === 'LOCKED' ? (requirements[id] || requirement) :
             state === 'BOOTH' ? 'JetBrains Air — Your adventure begins at the booth.' : island.summary}</p>}
         </div>;
       })}
@@ -70,9 +71,10 @@ function Passport({ progress, navigate, onReset }) {
     <h1>Explorer Passport</h1>
     <p className="passport-reference">Passport {progress.passportId.slice(-8).toUpperCase()}</p>
     <Meter progress={progress} />
-    <ul>{['air','pycharm','webstorm'].map((id) => <li key={id}><IslandImage id={id} />
-      <span><strong>{islands[id].name}</strong><small>{id === 'air' ? labels.BOOTH :
+    <ul>{['air','pycharm','webstorm','intellij'].map((id) => <li key={id}><IslandImage id={id} />
+      <span><strong>{islands[id]?.name || 'JetBrains Air'}</strong><small>{id === 'air' ? 'Completed - Booth Experience' :
         getIslandState(id, progress) === 'COMPLETED' ? labels.COMPLETED : 'Incomplete'}</small></span></li>)}</ul>
+    {progress.results.intellij?.standings?.length > 0 && <p className="passport-final-result">Final team result: {progress.results.intellij.standings.map((player) => `${player.nickname} ${player.totalSeconds.toFixed(2)}s`).join(' / ')}</p>}
     <h2>Return to the Booth</h2>
     <p>Show this screen at the JetBrains booth to collect your physical stamps.</p>
     <button className="quest-button quest-secondary" onClick={() => navigate('')}>Back to Map</button>
@@ -88,8 +90,8 @@ function GameIntro({ id, navigate, setMode }) {
     <IslandImage id={id} />
     <h1>{island.name}</h1><p>{island.summary}</p><p>{island.task}</p>
     <div className="quest-actions">
-      <button className="quest-button" onClick={() => setMode('solo')}>Play Solo</button>
-      <button className="quest-button quest-secondary" onClick={() => setMode('multiplayer')}>Multiplayer</button>
+      {id !== 'intellij' && <button className="quest-button" onClick={() => setMode('solo')}>Play Solo</button>}
+      <button className="quest-button quest-secondary" onClick={() => setMode('multiplayer')}>{id === 'intellij' ? 'Enter the Kingdom' : 'Multiplayer'}</button>
       <button className="quest-button quest-secondary" onClick={() => navigate('')}>Back to Map</button>
     </div>
   </section>;
@@ -97,23 +99,26 @@ function GameIntro({ id, navigate, setMode }) {
 
 function Completion({ id, progress, result, navigate }) {
   const pycharm = id === 'pycharm';
+  const webstorm = id === 'webstorm';
+  const finale = id === 'intellij';
   const score = result?.score;
   return <section className={"quest-panel quest-completion island-" + id}>
-    <div className="completed-art">{(pycharm ? [id] : ['air','pycharm','webstorm']).map((name) =>
+    <div className="completed-art">{(pycharm ? [id] : finale ? ['air','pycharm','webstorm','intellij'] : ['air','pycharm','webstorm']).map((name) =>
       <IslandImage key={name} id={name} />)}</div>
     <span className="completion-check" aria-label="Completed">✓</span>
-    <h1>{pycharm ? 'PYCHARM VALLEY COMPLETED!' : 'ADVENTURE COMPLETE!'}</h1>
-    <p>{pycharm ? 'WebStorm City is now unlocked.' : 'You have explored all currently available islands.'}</p>
-    {!pycharm && <p>{booth}</p>}
+    <h1>{pycharm ? 'PYCHARM VALLEY COMPLETED!' : webstorm ? 'WEBSTORM CITY COMPLETED!' : 'THE ADVENTURE IS COMPLETE!'}</h1>
+    <p>{pycharm ? 'WebStorm City is now unlocked.' : webstorm ? 'IntelliJ Kingdom is now unlocked - the final island.' : 'You and your team have refactored IntelliJ Kingdom and completed all four islands.'}</p>
+    {!pycharm && <p>{finale ? 'Your final result is in the Explorer Passport. You made it all the way from Air Office Rush to IntelliJ Kingdom.' : booth}</p>}
     {pycharm && <p role="status">Island Unlocked!</p>}
     {Number.isFinite(score) && <p>Python Tokens collected: {score}</p>}
     {pycharm && result?.match && <p><span className="snake-blue-result">Blue {result.match.blue.score}</span> · <span className="snake-yellow-result">Yellow {result.match.yellow.score}</span></p>}
     {Number.isFinite(result?.seconds) && <p>Build time: {result.seconds.toFixed(2)}s</p>}
     {!pycharm && result?.match && <ol className="race-results">{result.match.standings.map((player) =>
       <li key={player.id}>{player.name} · {player.totalSeconds.toFixed(2)}s</li>)}</ol>}
+    {finale && result?.standings && <ol className="race-results">{result.standings.map((player) => <li key={player.playerId}>{player.nickname} - {player.totalSeconds.toFixed(2)}s{player.finished ? '' : ' - time limit'}</li>)}</ol>}
     <Meter progress={progress} />
-    <div className="quest-actions"><button className="quest-button" onClick={() => navigate(pycharm ? 'webstorm' : 'passport')}>
-      {pycharm ? 'Continue to WebStorm' : 'View Passport'}</button>
+    <div className="quest-actions"><button className="quest-button" onClick={() => navigate(pycharm ? 'webstorm' : webstorm ? 'intellij' : 'passport')}>
+      {pycharm ? 'Continue to WebStorm' : webstorm ? 'Continue to IntelliJ Kingdom' : 'View Final Passport'}</button>
       <button className="quest-button quest-secondary" onClick={() => navigate('')}>Back to Map</button></div>
   </section>;
 }
@@ -127,7 +132,15 @@ function Quest() {
   const [mode, setMode] = useState(() => roomFromLocation() ? 'multiplayer' : '');
   const [result, setResult] = useState(null);
   const [notice, setNotice] = useState('');
-  const locked = route === 'webstorm' && getIslandState(route, progress) === 'LOCKED';
+  const locked = ['webstorm','intellij'].includes(route) && getIslandState(route, progress) === 'LOCKED';
+  useEffect(() => {
+    const onIslandComplete = (event) => {
+      if (event.origin !== location.origin || event.data?.type !== 'jetbrains-quest:intellij-complete' || route !== 'intellij') return;
+      finish(event.data.result || {});
+    };
+    addEventListener('message', onIslandComplete);
+    return () => removeEventListener('message', onIslandComplete);
+  }, [route]);
   useEffect(() => {
     const pop = () => {
       setRoute(routeFromLocation());
@@ -151,7 +164,7 @@ function Quest() {
   useEffect(() => {
     if (!locked) return;
     history.replaceState(null, '', '/quest');
-    setNotice(requirement);
+    setNotice(requirements[route] || requirement);
     setRoute('');
     setMode('');
   }, [locked]);
@@ -182,10 +195,15 @@ function Quest() {
 
   if (route === 'qr') return <main className="quest-shell quest-qr-shell"><QrPage /></main>;
   if (route === 'passport') return <main className="quest-shell"><Passport progress={progress} navigate={navigate} onReset={resetAdventure} /></main>;
-  if (!locked && (route === 'pycharm' || route === 'webstorm')) {
+  if (!locked && ['pycharm','webstorm','intellij'].includes(route)) {
     const pycharm = route === 'pycharm';
+    const intellij = route === 'intellij';
     if (mode === 'completed') return <main className="quest-shell"><Completion id={route} progress={progress} result={result} navigate={navigate} /></main>;
     if (!mode) return <main className="quest-shell"><GameIntro id={route} navigate={navigate} setMode={setMode} /></main>;
+    if (intellij && mode === 'multiplayer') return <div className="quest-game intellij-game">
+      <nav className="game-nav"><button className="quest-button quest-secondary" onClick={() => navigate('')}>Back to Map</button><span className="game-nav-title">{islands[route].name} - Final Island</span></nav>
+      <iframe className="intellij-frame" title="IntelliJ Kingdom Smart Refactor Rush" src={'/intellij/?embed=quest' + location.search.replace(/^\?/, '&')} allow="fullscreen" />
+    </div>;
     const Game = mode === 'solo' ? (pycharm ? SoloSnake : SoloLayout) : (pycharm ? Snake : Layout);
     return <div className={'quest-game ' + (pycharm ? 'snake-game' : 'layout-game')}>
       <style>{pycharm ? snakeCss : layoutCss}</style>

@@ -1,5 +1,5 @@
 export const KEY = 'jetbrains.quest.progress.v1';
-const islands = ['pycharm', 'webstorm'];
+const islands = ['pycharm', 'webstorm', 'intellij'];
 let memory;
 
 function read() {
@@ -9,6 +9,10 @@ function read() {
         !/^[\w-]{8,100}$/.test(saved.passportId) || !Array.isArray(saved.completedIslands)) return;
     const completedIslands = islands.filter((id) => saved.completedIslands.includes(id));
     if (!completedIslands.includes('pycharm')) completedIslands.length = 0;
+    if (!completedIslands.includes('webstorm')) {
+      const finalIsland = completedIslands.indexOf('intellij');
+      if (finalIsland >= 0) completedIslands.splice(finalIsland, 1);
+    }
     const results = Object.fromEntries(completedIslands.filter((id) =>
       saved.results?.[id]?.completed === true).map((id) => [id, saved.results[id]]));
     return { ...saved, airIntroCompleted: true, completedIslands, results };
@@ -55,7 +59,9 @@ export function getIslandState(id, progress) {
   if (id === 'future') return 'COMING_SOON';
   if (!islands.includes(id)) return undefined;
   if (progress.completedIslands.includes(id)) return 'COMPLETED';
-  return id === 'pycharm' || progress.completedIslands.includes('pycharm') ? 'AVAILABLE' : 'LOCKED';
+  if (id === 'pycharm') return 'AVAILABLE';
+  const previous = islands[islands.indexOf(id) - 1];
+  return progress.completedIslands.includes(previous) ? 'AVAILABLE' : 'LOCKED';
 }
 
 export function getCompletedCount(progress) {
@@ -65,6 +71,7 @@ export function getCompletedCount(progress) {
 export function completeIsland(id, result) {
   const progress = loadProgress();
   if (getIslandState(id, progress) !== 'AVAILABLE') return progress;
+  if (progress.results[id]?.completed) return progress;
   const now = new Date().toISOString();
   return save({ ...progress, completedIslands: [...progress.completedIslands, id],
     results: { ...progress.results, [id]: { ...result, completed: true, completedAt: now } },

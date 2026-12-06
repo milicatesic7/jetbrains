@@ -4,27 +4,29 @@ The mobile quest is a separate website for the Explorer Passport. The Air Office
 
 ## Run the booth demo
 
-Use Node.js 20.19 or later in a supported release line. From this repository, install the quest and the two supplied games.
+Use Node.js 20.19 or later in a supported release line. From this repository, install the Quest and its three island games.
 
 ```powershell
 npm.cmd ci
 npm.cmd ci --prefix games/pycharm
 npm.cmd ci --prefix games/webstorm
+npm.cmd ci --prefix games/intellij
 ```
 
-Run these commands in three terminals from the same directory.
+Run the three server commands and the Quest command in four terminals from the same directory.
 
 ```powershell
 npm.cmd run server:pycharm
 npm.cmd run server:webstorm
+npm.cmd run server:intellij
 npm.cmd run dev
 ```
 
-The quest listens on port **5174** so the Air frontend can keep **5173**. The two game servers listen on **3000** and **3001**. Vite proxies the game sockets, including WebSocket upgrades, through the quest origin. Only the quest port needs to be reachable from phones. The game servers are required for multiplayer. The map, QR, passport and both solo games run with just the quest frontend.
+The quest listens on port **5174** so the Air frontend can keep **5173**. The three island game servers listen on **3000**, **3001**, and **3002**. Vite proxies the game sockets, including WebSocket upgrades, through the quest origin. Only the quest port needs to be reachable from phones. The game servers are required for multiplayer. The map, QR, passport and the PyCharm and WebStorm solo games run with just the Quest frontend. IntelliJ Kingdom multiplayer uses the third server.
 
-For a built demo, set the desired URL before `npm.cmd run build` and then use `npm.cmd start` in place of `npm.cmd run dev`. The two game servers still run separately. The built demo uses V$env:Path += ";D:\NodeJS"ite preview. For a public deployment, serve the quest build with an SPA fallback and configure the HTTPS host to proxy `/pycharm-socket/` and `/webstorm-socket/` to the game servers' `/socket.io/` paths, including upgrade headers.
+For a built demo, set the desired URL before `npm.cmd run build` and then use `npm.cmd start` in place of `npm.cmd run dev`. All three game servers still run separately. The built demo uses Vite preview. For a public deployment, serve the quest build with an SPA fallback and configure the HTTPS host to proxy `/pycharm-socket/`, `/webstorm-socket/`, `/intellij-socket/`, and `/intellij/` to the game servers' `/socket.io/` paths, including upgrade headers.
 
-The included game packages retain their independent build, test and startup commands. Their existing server JSON files are created as needed under their own ignored `data/` directories.
+The included game packages retain their independent build, test and startup commands. IntelliJ Kingdom keeps its original React client, Socket.IO server, game rules, tests, and saved player profiles in `games/intellij`; its client and socket routes are proxied through the Quest origin. Their existing server JSON files are created as needed under their own ignored `data/` directories.
 
 ## Visitor and organizer URLs
 
@@ -33,6 +35,7 @@ The included game packages retain their independent build, test and startup comm
 | `/quest` | Island map |
 | `/quest/pycharm` | PyCharm Valley Snake Duel and solo Snake |
 | `/quest/webstorm` | WebStorm City Layout Sprint and solo layout |
+| `/quest/intellij` | Final island: IntelliJ Kingdom Smart Refactor Rush |
 | `/quest/passport` | Digital Explorer Passport |
 | `/quest/qr` | Separate organizer tab for copying or printing the quest QR |
 
@@ -49,7 +52,7 @@ The QR is rendered locally with `qrcode.react` with a white four-module margin. 
 
 ## Progress and game completion
 
-The browser stores `jetbrains.quest.progress.v1` with schema version, passport ID, Air intro credit, completed island IDs, results and timestamps. Air intro credit assumes the visitor received their passport after the booth experience. PyCharm is available immediately. Its server completion event or a solo Snake win records PyCharm and unlocks WebStorm. Finishing Layout Sprint under its existing multiplayer rules, or solving all three solo layouts (4, 6, and 8 blocks), records WebStorm and completes the adventure. Replay keeps the first recorded result. The fourth island remains a future destination.
+The browser stores `jetbrains.quest.progress.v1` with schema version, passport ID, Air intro credit, completed island IDs, results and timestamps. The Explorer Passport lists the Air Office Rush introduction and all three islands. Air intro credit assumes the visitor received their passport after the booth experience. PyCharm is available immediately. Its server completion event or a solo Snake win records PyCharm and unlocks WebStorm. Finishing Layout Sprint under its existing multiplayer rules, or solving all three solo layouts (4, 6, and 8 blocks), records WebStorm and unlocks the final island. IntelliJ Kingdom preserves its three-round, server-validated multiplayer refactor sprint; finishing it records the final result and marks the four-island adventure complete. The passport schema and key stay unchanged, so existing Air, PyCharm, and WebStorm progress carries forward.
 
 Progress follows the browser profile and origin. Changing hostname, protocol or port, clearing site data or opening the quest on a different device gives that browser a different passport. If site storage is blocked, progress works in memory for the current page. Physical rewards are handled by booth staff.
 

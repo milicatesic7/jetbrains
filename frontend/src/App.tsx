@@ -4,6 +4,7 @@ import { io } from 'socket.io-client';
 import { AdminGame, Avatar, DisplayGame, MobileGame } from './game/GameViews';
 import { makeClock, type Send, type Session, type Snapshot } from './game/state';
 import { AVATARS, AVATAR_IDS } from './game/identity';
+import { useAudio } from './audio/AudioContext';
 import jetbrainsLogo from './images/jetbrains.png';
 import islandMap from './images/lockedmapa.png';
 
@@ -22,6 +23,9 @@ function credential() {
 }
 
 export default function App() {
+  const audio = useAudio();
+  const previousSnapshot = useRef<Snapshot | null>(null);
+  const previousError = useRef('');
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [url, setUrl] = useState('');
   const [nick, setNick] = useState('');
@@ -44,6 +48,27 @@ export default function App() {
     .filter(player => player.id !== (playerId || identity.current)).map(player => player.avatar));
   const selectedAvatar = AVATAR_IDS.includes(avatar as (typeof AVATAR_IDS)[number]) && !reservedAvatars.has(avatar)
     ? avatar : '';
+  useEffect(() => {
+    const previous = previousSnapshot.current;
+    previousSnapshot.current = snapshot;
+    if (!previous || !snapshot) return;
+    const before = previous.game; const after = snapshot.game;
+    if (!before && after) audio.play('game');
+    else if (before && after && before.phase !== after.phase) {
+      if (after.phase === 'FINISHED') audio.play('success');
+      else if (after.phase === 'INTERRUPTED') audio.play('error');
+      else if (after.phase === 'QUESTION') audio.play('challenge');
+      else if (after.phase === 'FINAL_RUSH') audio.play('unlock');
+      else audio.play('notification');
+    }
+    if (before && after && after.offices.some(office => office.score > (before.offices.find(old => old.id === office.id)?.score ?? office.score))) audio.play('collect');
+    if (snapshot.session.players.length > previous.session.players.length) audio.play('notification');
+  }, [snapshot, audio]);
+
+  useEffect(() => {
+    if (err && err !== previousError.current) audio.play('error');
+    previousError.current = err;
+  }, [err, audio]);
 
   function subscribe() {
     if (socket.current?.connected) {
@@ -290,3 +315,6 @@ function PlayerList({ session, emptyMessage = 'No players yet. Scan the QR code 
     </div>
   </section>;
 }
+
+
+
